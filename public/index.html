@@ -40,6 +40,9 @@ input:focus{outline:3px solid #1d3c8f55;outline-offset:1px}
 .btn{width:100%;font:inherit;font-weight:700;font-size:17px;border:0;border-radius:14px;min-height:52px;background:var(--g);color:#fff;cursor:pointer;margin-top:18px}
 .btn:disabled{opacity:.6;cursor:wait}
 .link{background:none;border:0;font:inherit;color:var(--g);cursor:pointer;padding:8px 0;min-height:44px;text-decoration:underline}
+.pwrap{position:relative}.pwrap input{padding-left:96px}
+.eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:4px;font:inherit;font-size:14px;color:var(--g);background:#dde5f5;border:0;border-radius:10px;padding:6px 10px;min-height:36px;cursor:pointer}
+.eye svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
 #err{color:var(--bad);min-height:22px;margin-top:10px;font-size:14px}
 .alt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:14px}
 .msg{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;text-align:center}
@@ -61,7 +64,7 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:8px 16px 24px}
   <label for="un">اسم المستخدم</label>
   <input type="text" id="un" dir="ltr" autocomplete="username" autocapitalize="off" spellcheck="false">
   <label for="pw">كلمة المرور</label>
-  <input type="password" id="pw" dir="ltr" autocomplete="current-password">
+  <div class="pwrap"><input type="password" id="pw" dir="ltr" autocomplete="current-password"><button type="button" class="eye" id="eye" aria-label="إظهار كلمة المرور" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>إظهار</span></button></div>
   <button class="btn" id="go" type="submit">دخول</button>
   <div id="err" role="alert"></div>
   <div class="alt"><a href="attendance.html">تسجيل الدوام للموظفين</a><button type="button" class="link" id="owner">دخول المدير العام (Google)</button></div>
@@ -110,11 +113,12 @@ async function boot() { const s = await getSession(); s ? showHome(s) : showLogi
 
 $("login").addEventListener("submit", async e => {
   e.preventDefault(); $("err").textContent = ""; $("go").disabled = true; $("go").textContent = "جارٍ الدخول…";
-  try { await userLogin($("un").value, $("pw").value); $("pw").value = ""; await boot(); }
+  try { await userLogin($("un").value, $("pw").value); $("pw").value = ""; $("pw").type = "password"; await boot(); }
   catch (x) { $("err").textContent = x.message; }
   $("go").disabled = false; $("go").textContent = "دخول";
 });
 $("owner").addEventListener("click", async () => { $("err").textContent = ""; try { await ownerLogin(); await boot(); } catch (x) { $("err").textContent = x.message; } });
+$("eye").addEventListener("click", () => { const show = $("pw").type === "password"; $("pw").type = show ? "text" : "password"; $("eye").setAttribute("aria-pressed", show); $("eye").setAttribute("aria-label", show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"); $("eye").querySelector("span").textContent = show ? "إخفاء" : "إظهار"; $("pw").focus(); });
 $("out").addEventListener("click", async () => { await logoutAll(); showLogin(); });
 boot();
 </script>
