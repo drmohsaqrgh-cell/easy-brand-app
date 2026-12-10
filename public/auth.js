@@ -13,14 +13,15 @@ export const MODS = [
   { id: "sales", name: "المبيعات والتارجت", acts: ["v"], page: "sales.html" },
   { id: "inventory", name: "المخزون والنواقص والرواكد", acts: ["v"], page: "inventory.html" },
   { id: "transfers", name: "التحويلات بين الفروع", acts: ["v", "e", "a"] },
-  { id: "po_rfq", name: "المشتريات: الطلبية وطلب العروض", acts: ["v", "e", "a"], soon: true },
-  { id: "po_match", name: "المشتريات: مطابقة الأسماء", acts: ["v", "e"], soon: true },
-  { id: "po_award", name: "المشتريات: المقارنة والترسية وأوامر الشراء", acts: ["v", "e", "a"], soon: true },
-  { id: "payables", name: "المستحقات والسداد", acts: ["v", "e"], soon: true },
+  { id: "po_rfq", name: "المشتريات: الطلبية وطلب العروض", acts: ["v", "e", "a"], page: "purchasing.html" },
+  { id: "po_match", name: "المشتريات: مطابقة الأسماء", acts: ["v", "e"], page: "purchasing.html" },
+  { id: "po_award", name: "المشتريات: المقارنة والترسية وأوامر الشراء", acts: ["v", "e", "a"], page: "purchasing.html" },
+  { id: "payables", name: "المستحقات والسداد", acts: ["v", "e"], page: "purchasing.html" },
   { id: "attendance", name: "الدوام", acts: ["v"], page: "attendance.html" },
 ];
 export const ACT_NAME = { v: "عرض", e: "تعديل", a: "اعتماد" };
-export const KEY_ALL = "الإدارة (كل الفروع)", KEY_NOCOST = "الإدارة بدون تكلفة";
+export const KEY_ALL = "الإدارة (كل الفروع)", KEY_NOCOST = "الإدارة بدون تكلفة", KEY_PO = "المشتريات";
+export const PO_MODS = ["po_rfq", "po_match", "po_award", "payables"];
 export const TEMPLATES = {
   branch: { name: "فرع (نقطة بيع)", perm: { sales: { v: true }, inventory: { v: true }, transfers: { v: true }, attendance: { v: true } } },
   po: { name: "مدير مشتريات", perm: { inventory: { v: true }, transfers: { v: true }, po_rfq: { v: true, e: true }, po_match: { v: true, e: true }, po_award: { v: true, e: true } } },

@@ -149,6 +149,40 @@ for (const [id, part] of Object.entries(partsDocs)) write(id, { part });
 write('inv_index', { vault: JSON.stringify({ iter: ITER, entries: entries.sort(() => rnd() - 0.5) }), stamp: NOW, data_time: invBase.data_time });
 
 // =====================================================================
+// Purchasing (same shape as po_app.mjs on the management PC)
+// =====================================================================
+{
+  const PS = SUP.map(([n, t], k) => [String(9100 + k), n, t, [30, 60, 90][k % 3], 1]);
+  const poItems = items.map((x, i) => [x[0], x[1], x[2], '628' + String(1000000000 + i * 37), '']);
+  const sIx = () => ri(0, PS.length - 1);
+  const poOrder = order.map(([cat, sn, i, qs, t, v]) => [i, t, qs, cost[i], price[i], sIx(), S[i].reduce((a, x) => a + x.st, 0), r1(S[i].reduce((a, x) => a + x.mo, 0))]);
+  const hist = [];
+  items.forEach((_, i) => {
+    if (rnd() < 0.35) return;
+    const n = ri(1, 4), a = [];
+    for (let k = 0; k < n; k++) a.push([sIx(), addDays(TODAY, -ri(5 + k * 40, 40 + k * 60)), Math.round(cost[i] * (0.88 + rnd() * 0.24) * 100) / 100, ri(2, 60), ri(5, 40), rnd() < 0.1 ? ri(1, 4) : 0]);
+    hist.push([i, a.sort((x, y) => y[1].localeCompare(x[1]))]);
+  });
+  const supstat = PS.map((_, k) => [k, ri(20000, 400000), ri(30, 900), ri(10, 200), ri(2, 14), addDays(TODAY, -ri(1, 40)), ri(8, 35)]);
+  const open = [], bal = [];
+  PS.forEach((s, k) => {
+    let b = 0, over = 0, d7 = 0, d30 = 0;
+    for (let n = 0; n < ri(1, 6); n++) {
+      const d = addDays(TODAY, -ri(10, 120)), due = addDays(d, s[3]), net = ri(2000, 60000), rest = rnd() < 0.3 ? Math.round(net * rnd()) : net, dd = daysTo(due);
+      open.push([k, 'PI-' + ri(1000, 9999), 'S' + ri(100, 999), d, due, net, rest]); b += rest;
+      if (dd < 0) over += rest; else if (dd <= 7) d7 += rest; else if (dd <= 30) d30 += rest;
+    }
+    bal.push([k, b, over, d7, d30, rnd() < 0.4 ? ri(500, 8000) : 0, 0]);
+  });
+  const PO = { generated: NOW, data_time: '2026-12-10 17:45', inv_time: '2026-12-10 17:45', branches: BR, items: poItems, sups: PS, order: poOrder, hist, supstat, bal, open };
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(PO))), s0 = crypto.randomBytes(16), key = crypto.pbkdf2Sync(Buffer.from(PW.admin, 'utf8'), s0, ITER, 32, 'sha256');
+  const enc = buf => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv); return [iv.toString('base64'), Buffer.concat([c.update(buf), c.final(), c.getAuthTag()]).toString('base64')]; };
+  const [ci, cc] = enc(Buffer.from('ok')), [iv, ct] = enc(gz);
+  write('po_p0_0', { part: ct });
+  write('po_index', { vault: JSON.stringify({ iter: ITER, entries: [{ s: s0.toString('base64'), ci, cc, i: iv, parts: ['po_p0_0'] }] }), stamp: NOW, data_time: PO.data_time });
+}
+
+// =====================================================================
 // Sales (same shape as the real sales builder)
 // =====================================================================
 const SCATS = ['دواء', 'تجميل', 'مستلزمات', 'حليب', 'حفايض', 'شركات'];

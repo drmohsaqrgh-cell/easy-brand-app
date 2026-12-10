@@ -44,7 +44,9 @@ service cloud.firestore {
     function uploader() { return request.auth != null && request.auth.token.email == 'uploader@easy-brand-pharmacy.app'; }
     function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function activeUser() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().active == true; }
-    function can(m) { return activeUser() && profile().perm[m].v == true; }
+    function perm(m, a) { return activeUser() && profile().perm.get(m, {}).get(a, false) == true; }
+    function can(m) { return perm(m, 'v'); }
+    function anyPo() { return can('po_rfq') || can('po_match') || can('po_award'); }
 
     // ملف كل مستخدم وصلاحياته: يقرؤه صاحبه والمالك، ويكتبه المالك فقط
     match /users/{uid} {
@@ -76,6 +78,29 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.at == request.time
         && request.resource.data.what is string && request.resource.data.what.size() <= 120;
+    }
+
+    // ---------- المشتريات: طلبات العروض والعروض وذاكرة أسماء الموردين وتأكيد السداد ----------
+    match /po_rfq/{id} {
+      allow read: if isAdmin() || anyPo();
+      allow create: if isAdmin() || perm('po_rfq', 'e');
+      // the award becomes final only with the approve permission
+      allow update: if isAdmin()
+        || ((perm('po_rfq', 'e') || perm('po_match', 'e') || perm('po_award', 'e')) && resource.data.status != 'awarded' && request.resource.data.status != 'awarded')
+        || (perm('po_award', 'a') && resource.data.status != 'awarded');
+      allow delete: if isAdmin();
+    }
+    match /po_offers/{id} {
+      allow read: if isAdmin() || anyPo();
+      allow write: if isAdmin() || perm('po_match', 'e');
+    }
+    match /po_map/{id} {
+      allow read: if isAdmin() || anyPo();
+      allow write: if isAdmin() || perm('po_match', 'e');
+    }
+    match /po_pay/{id} {
+      allow read: if isAdmin() || can('payables');
+      allow write: if isAdmin() || perm('payables', 'e');
     }
 
     // داشبورد المبيعات: بيانات مشفّرة بكلمة مرور كل فرع، تُقرأ فقط بعد فكّها بكلمة المرور الصحيحة.

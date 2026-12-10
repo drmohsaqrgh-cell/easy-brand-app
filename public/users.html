@@ -67,7 +67,7 @@ input[type=text],select{font:inherit;font-size:15px;padding:10px;border:1.5px so
 <script type="module">
 import { app, auth, db, fs } from "./common.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { getSession, MODS, ACT_NAME, TEMPLATES, KEY_ALL, KEY_NOCOST } from "./auth.js";
+import { getSession, MODS, ACT_NAME, TEMPLATES, KEY_ALL, KEY_NOCOST, KEY_PO, PO_MODS } from "./auth.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signOut, inMemoryPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -113,9 +113,10 @@ const store = window.EB_DEMO ? {
 };
 function keysFor(u) {
   if (!u.active) return [];
-  if (window.EB_DEMO) return [u.scope === "all" ? "demo" : "demo" + (BRANCHES.indexOf(u.scope) + 1)];
+  if (window.EB_DEMO) return [u.scope === "all" ? "demo" : "demo" + (BRANCHES.indexOf(u.scope) + 1), ...(PO_MODS.some(m => ((u.perm || {})[m] || {}).v) ? ["demo"] : [])];
   if (!SC) return [];
-  return [u.scope === "all" ? SC[u.cost ? KEY_ALL : KEY_NOCOST] : SC[u.scope]].filter(Boolean);
+  const po = PO_MODS.some(m => ((u.perm || {})[m] || {}).v) ? [SC[KEY_PO]] : [];
+  return [u.scope === "all" ? SC[u.cost ? KEY_ALL : KEY_NOCOST] : SC[u.scope], ...po].filter(Boolean);
 }
 function genPw() {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", v = crypto.getRandomValues(new Uint32Array(12));
@@ -171,7 +172,7 @@ function edit(u) {
    <div class="note" style="margin-bottom:8px">بدون «عرض» لا تظهر الشاشة له أصلًا. «تعديل» = يغيّر ويحفظ. «اعتماد» = يعتمد نهائيًا.</div>
    <div style="overflow-x:auto"><table class="t" style="min-width:560px">
     <thead><tr><th scope="col" style="width:52%">الشاشة</th><th scope="col" class="c" style="width:16%">عرض</th><th scope="col" class="c" style="width:16%">تعديل</th><th scope="col" class="c" style="width:16%">اعتماد</th></tr></thead>
-    <tbody>${MODS.map(m => `<tr><th scope="row" style="font-weight:500">${esc(m.name)}${m.soon ? ' <small class="note">(قريبًا)</small>' : ""}</th><td class="c">${box(m, "v")}</td><td class="c">${box(m, "e")}</td><td class="c">${box(m, "a")}</td></tr>`).join("")}
+    <tbody>${MODS.map(m => `<tr><th scope="row" style="font-weight:500">${esc(m.name)}</th><td class="c">${box(m, "v")}</td><td class="c">${box(m, "e")}</td><td class="c">${box(m, "a")}</td></tr>`).join("")}
      <tr><th scope="row" style="font-weight:500">المستخدمون والصلاحيات</th><td class="c note">لك وحدك</td><td class="c"><span class="na">—</span></td><td class="c"><span class="na">—</span></td></tr></tbody>
    </table></div>
    <div class="chips" style="margin-top:14px"><button class="btn pri" type="button" id="save">${isNew ? "إنشاء المستخدم" : "حفظ"}</button><span class="note">يُطبَّق فورًا، حتى لو كان المستخدم داخلًا الآن (عند فتح الصفحة التالية).</span></div>
