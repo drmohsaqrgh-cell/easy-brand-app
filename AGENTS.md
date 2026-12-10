@@ -8,6 +8,10 @@ Easy Brand pharmacies web app (Firebase Hosting, plain HTML/CSS/JS, Arabic, RTL)
 - Management password -> all branches, cost values included. Branch password -> that branch only, public prices only (cost fields are null).
 - The remembered password is kept in `localStorage` key `eb_dash`, shared by both pages.
 
+## Demo mode
+- `public/demo.js` + `?demo=1` makes the pages read invented data from `public/demo/*.json` (passwords `demo`, `demo1`..`demo5`).
+- `public/demo/` must only ever contain output of `tools/make_demo.mjs` (synthetic). If you change the data shape, update the generator too.
+
 ## Never
 1. Send decrypted data, passwords or anything typed by the user to any server, URL, analytics, logging or third-party service.
 2. Add scripts, fonts, images or libraries from a new external domain. Allowed today: `fonts.googleapis.com`, `fonts.gstatic.com`, `www.gstatic.com` (Firebase SDK), `cdn.jsdelivr.net/npm/xlsx@0.18.5` (Excel export), `firestore.googleapis.com`, `identitytoolkit.googleapis.com`.

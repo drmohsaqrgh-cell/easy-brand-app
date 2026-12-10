@@ -23,6 +23,7 @@ h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}.num{font-variant-numeric:t
 .mute{color:var(--mute)}.small{font-size:13px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script src="demo.js"></script>
 </head>
 <body>
 <style>
@@ -145,7 +146,7 @@ const FS = 'https://firestore.googleapis.com/v1/projects/easy-brand-pharmacy/dat
 const KEY = 'AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s';
 let VAULT = null, PW = null, STAMP = '';
 async function fetchDoc(id) {
-  const r = await fetch(FS + id + '?key=' + KEY, {cache: 'no-store'});
+  const r = await fetch(EB_URL(FS, id, KEY), {cache: 'no-store'});
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const f = (await r.json()).fields || {};
   return {vault: JSON.parse(f.vault.stringValue), stamp: f.stamp ? f.stamp.stringValue : ''};
@@ -191,8 +192,8 @@ async function login(pw, typed) {
   try { if (!VAULT) await loadVault(); } catch (e) { $('go').disabled = false; $('go').textContent = 'دخول'; $('err').textContent = 'تعذّر تحميل البيانات. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.'; return; }
   const d = await unlock(pw);
   $('go').disabled = false; $('go').textContent = 'دخول';
-  if (!d) { if (typed) $('err').textContent = 'كلمة المرور غير صحيحة.'; try { localStorage.removeItem('eb_dash'); } catch (e) {} return; }
-  PW = pw; try { $('rem').checked ? localStorage.setItem('eb_dash', pw) : localStorage.removeItem('eb_dash'); } catch (e) {}
+  if (!d) { if (typed) $('err').textContent = 'كلمة المرور غير صحيحة.'; try { localStorage.removeItem(EB_LS); } catch (e) {} return; }
+  PW = pw; try { $('rem').checked ? localStorage.setItem(EB_LS, pw) : localStorage.removeItem(EB_LS); } catch (e) {}
   D = d; CUR = d; $('pw').value = ''; $('lock').style.display = 'none'; $('app').style.display = 'block';
   view = D.scope === 'all' ? 'all' : D.branches[0].key; render();
 }
@@ -223,10 +224,10 @@ $('rf').addEventListener('click', async () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 (async () => {
   try { await loadVault(); } catch (e) { $('stamp').textContent = 'تعذّر التحميل'; }
-  let saved = null; try { saved = localStorage.getItem('eb_dash'); } catch (e) {}
+  let saved = null; try { saved = localStorage.getItem(EB_LS); } catch (e) {}
   if (saved && VAULT) login(saved, false);
 })();
-$('out').addEventListener('click', () => { D = null; CUR = null; PW = null; ARCH = {}; try { localStorage.removeItem('eb_dash'); } catch (e) {} $('td').innerHTML = ''; $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
+$('out').addEventListener('click', () => { D = null; CUR = null; PW = null; ARCH = {}; try { localStorage.removeItem(EB_LS); } catch (e) {} $('td').innerHTML = ''; $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
 
 function render() {
   const live = D.branches.filter(b => b.has_data);

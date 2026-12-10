@@ -105,6 +105,7 @@ details summary{cursor:pointer;color:var(--g);font-weight:500;margin-top:8px;fon
  details>*{display:block}
 }
 </style>
+<script src="demo.js"></script>
 </head>
 <body>
 <section id="lock">
@@ -143,7 +144,7 @@ const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let IDX = null, STAMP = '', PW = null, D = null, view = null, sec = 'sum', LIMIT = {}, Q = {q: '', cat: '', st: '', ty: '', kind: '', ob: '', dir: ''};
 
 async function getDoc(id) {
-  const r = await fetch(FS + id + '?key=' + KEY, {cache: 'no-store'});
+  const r = await fetch(EB_URL(FS, id, KEY), {cache: 'no-store'});
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return (await r.json()).fields || {};
 }
@@ -169,15 +170,15 @@ async function login(pw, typed) {
   let d = null; try { d = await unlock(pw); } catch (e) { $('err').textContent = 'تعذّر فك البيانات على هذا المتصفح. حدّث المتصفح وحاول مرة أخرى.'; }
   $('go').disabled = false; $('go').textContent = 'دخول';
   if (!d) { if (typed && !$('err').textContent) $('err').textContent = 'كلمة المرور غير صحيحة.'; return; }
-  PW = pw; try { $('rem').checked ? localStorage.setItem('eb_dash', pw) : 0; } catch (e) {}
+  PW = pw; try { $('rem').checked ? localStorage.setItem(EB_LS, pw) : 0; } catch (e) {}
   D = d; $('pw').value = ''; $('lock').style.display = 'none'; $('app').style.display = 'block';
   view = D.scope === 'all' ? 'all' : Object.keys(D.b)[0]; render();
 }
 $('lf').addEventListener('submit', e => { e.preventDefault(); const pw = $('pw').value.trim(); if (pw) login(pw, true); });
-$('out').addEventListener('click', () => { D = null; PW = null; try { localStorage.removeItem('eb_dash'); } catch (e) {} $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
+$('out').addEventListener('click', () => { D = null; PW = null; try { localStorage.removeItem(EB_LS); } catch (e) {} $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
 (async () => {
   try { await loadIndex(); } catch (e) { $('stamp').textContent = 'لا توجد بيانات بعد'; }
-  let saved = null; try { saved = localStorage.getItem('eb_dash'); } catch (e) {}
+  let saved = null; try { saved = localStorage.getItem(EB_LS); } catch (e) {}
   if (saved && IDX) login(saved, false);
 })();
 let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 4000); };

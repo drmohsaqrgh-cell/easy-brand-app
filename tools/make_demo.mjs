@@ -1,0 +1,203 @@
+// Builds the DEMO data used by the pages when opened with ?demo=1.
+// Every name, number, batch and supplier here is invented by a random generator (fixed seed).
+// No real company data is read or written. Run: node tools/make_demo.mjs  -> public/demo/*.json
+// Demo passwords: admin "demo", branches "demo1".."demo5" (see README).
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+
+const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public', 'demo');
+const ITER = 250000;
+let seed = 20261210;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+const pick = a => a[Math.floor(rnd() * a.length)];
+const r1 = v => Math.round(v * 10) / 10;
+const BR = ['الزاهر', 'جعرانة', 'الشرايع', 'العمرة', 'بطحاء'];
+const PW = { admin: 'demo', 'الزاهر': 'demo1', 'جعرانة': 'demo2', 'الشرايع': 'demo3', 'العمرة': 'demo4', 'بطحاء': 'demo5' };
+const TODAY = '2026-12-10', NOW = '2026-12-10 18:00';
+const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+const daysTo = d => Math.round((Date.parse(d) - Date.parse(TODAY)) / 864e5);
+
+// ---------- encryption (same format the pages decrypt) ----------
+const sealRaw = (buf, pw) => {
+  const s = crypto.randomBytes(16), i = crypto.randomBytes(12), key = crypto.pbkdf2Sync(Buffer.from(pw, 'utf8'), s, ITER, 32, 'sha256');
+  const c = crypto.createCipheriv('aes-256-gcm', key, i), ct = Buffer.concat([c.update(buf), c.final(), c.getAuthTag()]);
+  return { s: s.toString('base64'), i: i.toString('base64'), c: ct.toString('base64'), key };
+};
+const doc = fields => ({ fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, { stringValue: String(v) }])) });
+fs.mkdirSync(OUT, { recursive: true });
+for (const f of fs.readdirSync(OUT)) if (f.endsWith('.json')) fs.writeFileSync(path.join(OUT, f), '{}');   // stale parts become empty
+const write = (id, fields) => fs.writeFileSync(path.join(OUT, id + '.json'), JSON.stringify(doc(fields)));
+
+// =====================================================================
+// Inventory
+// =====================================================================
+const CATS = ['دواء', 'دواء', 'دواء', 'تجميل', 'مستلزمات', 'حليب', 'حفايض', 'شركات'];
+const SYL = ['ZA', 'MO', 'RI', 'LEX', 'NO', 'VA', 'TRA', 'DE', 'FIN', 'SO', 'KA', 'LU', 'MIR', 'PEN', 'TO', 'XA', 'BRO', 'CI'];
+const FORM = ['TAB', 'CAP', 'SYRUP', 'CREAM', 'DROPS', 'SACHETS', 'GEL', 'SPRAY'];
+const SUP = [['شركة تجريبية للأدوية', 'شركة رئيسية'], ['شركة النموذج الطبية', 'شركة رئيسية'], ['مؤسسة المثال للتجميل', 'تحت التصريف'],
+  ['شركة العينة للمستلزمات', 'تحت التصريف'], ['مستودع الاختبار الأول', 'مستودع'], ['مستودع الاختبار الثاني', 'مستودع'], ['مستودع التدريب', 'مستودع']];
+const items = [], N = 320;
+for (let i = 0; i < N; i++) {
+  const nm = 'DEMO ' + pick(SYL) + pick(SYL).toLowerCase() + ' ' + pick(['', '5 MG ', '50 MG ', '100 MG ', '250 MG ', '500 MG ', '1 G ']) + ri(1, 6) * 10 + ' ' + pick(FORM);
+  items.push([String(9000000 + i * 7), nm.replace(/\s+/g, ' ').trim(), pick(CATS)]);
+}
+items.push(['9999999', 'DEMO PANADOL-LIKE EXTRA 24 TAB', 'دواء']);   // a fixed item to search for in tests
+const price = items.map(() => ri(8, 180)), cost = price.map(p => Math.round(p * (0.6 + rnd() * 0.2) * 100) / 100);
+const COVER_MIN = { 'سريع': 30, 'متوسط': 22.5, 'بطيء': 15 }, COVER_MAX = { 'سريع': 60, 'متوسط': 45, 'بطيء': 30 };
+const clsOf = (mo, idle) => mo * 3 >= 30 ? 'سريع' : mo * 3 >= 9 ? 'متوسط' : mo > 0 ? 'بطيء' : idle == null ? '' : idle <= 30 ? 'جديد' : idle < 180 ? 'مهدد بالركود' : 'راكد';
+
+// stock / sales per item per branch
+const S = items.map((_, i) => BR.map(() => {
+  const r = rnd(), mo = i === N ? ri(20, 45) : r < 0.35 ? 0 : r < 0.75 ? r1(rnd() * 3) : r < 0.93 ? r1(3 + rnd() * 7) : r1(10 + rnd() * 30);
+  const idle = mo ? null : ri(5, 400), st = rnd() < 0.15 ? 0 : mo ? Math.max(0, Math.round(mo * (rnd() * 2.5))) : ri(1, 12);
+  return { mo, st, idle, cls: (st || mo) ? clsOf(mo, idle ?? 0) : '' };
+}));
+const b = Object.fromEntries(BR.map(n => [n, { short: [], tout: [], tin: [], alerts: [], stag: [] }]));
+const order = [], orderBy = {};
+let batchNo = 1000;
+const mkBatch = () => pick(['DM', 'TS', 'EX', 'QA', '']) + (batchNo++);
+
+BR.forEach((bn, j) => {
+  items.forEach((it, i) => {
+    const x = S[i][j]; if (!x.mo) return;
+    const mn = Math.max(1, Math.round(x.mo * COVER_MIN[x.cls] / 30)), mx = Math.max(mn, Math.round(x.mo * COVER_MAX[x.cls] / 30));
+    if (x.st >= mn) return;
+    let need = mx - x.st, left = need; const tin = [];
+    BR.forEach((dn, k) => { if (k === j || left <= 0) return; const d = S[i][k]; const extra = d.mo ? d.st - Math.round(d.mo * 2) : d.st;
+      if (extra > 0 && rnd() < 0.6) { const q = Math.min(extra, left); left -= q; d.st -= q; tin.push([dn, q]);
+        const src = d.mo ? 'فائض عن الحركة' : d.cls === 'راكد' ? 'تصريف راكد' : 'تصريف مهدد بالركود';
+        b[bn].tin.push([dn, i, q, src, 'تغطية نقص']); b[dn].tout.push([bn, i, q, src, 'تغطية نقص']); } });
+    const inc = rnd() < 0.08 ? ri(1, 3) : 0;
+    b[bn].short.push([i, x.cls, x.st, inc, mn, mx, need, x.mo, tin, left]);
+    if (left > 0) { (orderBy[i] ||= BR.map(() => 0))[j] += left; }
+  });
+});
+for (const [i, qs] of Object.entries(orderBy)) { const t = qs.reduce((a, q) => a + q, 0); order.push([items[i][2], pick(SUP)[0], +i, qs, t, Math.round(t * cost[i])]); }
+
+// batches, alerts, stagnant
+const stock = items.map((_, i) => [i, S[i].map(x => x.st), S[i].map(x => x.mo), S[i].map(x => x.cls)]).filter(r => r[1].some(v => v) || r[2].some(v => v));
+const company = {};
+BR.forEach((bn, j) => {
+  items.forEach((it, i) => {
+    const x = S[i][j]; if (!x.st) return;
+    const nb = x.st > 3 && rnd() < 0.5 ? 2 : 1, bl = [];
+    let rest = x.st;
+    for (let k = 0; k < nb; k++) {
+      const q = k === nb - 1 ? rest : Math.ceil(rest / 2); rest -= q;
+      const exp = addDays(TODAY, ri(-20, 900)), dx = daysTo(exp), [sn, ty] = pick(SUP);
+      const li = addDays(TODAY, -ri(10, 420)), ls = x.mo ? addDays(TODAY, -ri(0, 20)) : (rnd() < 0.5 ? addDays(li, ri(1, 60)) : '');
+      const idle = Math.round((Date.parse(TODAY) - Date.parse(ls || li)) / 864e5);
+      const st = x.mo ? (k > 0 && idle > 90 ? 'تشغيلة متروكة' : q > x.mo * 2 ? 'فائض عن الحركة' : 'نشط') : idle >= 180 ? 'راكد' : idle > 30 ? 'مهدد بالركود' : 'جديد';
+      const rk = x.mo ? Math.max(0, r1(q - x.mo * Math.max(dx, 0) / 30)) : (dx < 400 ? q : 0);
+      bl.push([mkBatch(), exp, dx, st, q, ls, li, idle, sn, ty, rk]);
+      if (['راكد', 'مهدد بالركود', 'فائض عن الحركة', 'تشغيلة متروكة'].includes(st)) {
+        const src = rnd() < 0.7 ? 'تشغيلة - مورد واحد' : pick(['تشغيلة مشتركة', 'المورد الرئيسي للصنف', 'غير معروف']);
+        const dead = S[i].every(y => !y.mo) ? 1 : 0;
+        b[bn].stag.push([st, i, bl.at(-1)[0], exp, dx, sn, ty, src, q, Math.round(q * cost[i]), Math.round(q * price[i]), dead, li, ls, idle]);
+        const ck = st + '|' + ty; const c = company[ck] ||= [st, ty, 0, 0, 0, 0]; c[2]++; c[3] += Math.round(q * cost[i]); c[4] += Math.round(q * price[i]);
+        if (ty !== 'مستودع' && dx >= 180) c[5] += Math.round(q * cost[i]);
+      }
+    }
+    // smart notes
+    const notes = [], kinds = [];
+    const exp0 = bl.find(r => r[2] < 0), risk = bl.reduce((a, r) => a + (r[10] || 0), 0), ab = bl.find(r => r[3] === 'تشغيلة متروكة');
+    if (exp0) { notes.push(`${exp0[4]} علبة منتهية الصلاحية على الرصيد (تشغيلة ${exp0[0] || 'بدون رقم'} انتهت ${exp0[1]})، اسحبها من الرف`); kinds.push('exp'); }
+    if (risk > 0 && !exp0) { const o = BR.find((n, k) => k !== j && S[i][k].mo > 2);
+      notes.push(`${r1(risk)} علبة لن تُباع قبل انتهائها بمعدل البيع الحالي` + (o ? `، الأفضل تحويلها إلى ${o} (يبيع ${S[i][BR.indexOf(o)].mo.toFixed(1)} علبة/شهر)` : '')); kinds.push('risk'); if (o) kinds.push('elsewhere'); }
+    if (ab) { notes.push(`تنبيه: التشغيلة ${ab[0] || 'بدون رقم'} (${ab[4]} علبة) لم يُبع منها منذ ${ab[7]} يومًا والصنف يُباع من تشغيلة أحدث، بِع الأقدم انتهاءً أولًا`); kinds.push('aband'); }
+    const ret = bl.find(r => r[9] === 'شركة رئيسية' && ['راكد', 'مهدد بالركود'].includes(r[3]));
+    if (ret) { if (ret[2] < 180 && ret[2] >= 0) { notes.push(`أرجعه بسرعة إلى ${ret[8]} (شركة رئيسية): ${ret[4]} علبة، تشغيلة ${ret[0]}، باقي ${ret[2]} يوم فقط على الانتهاء`); kinds.push('returgent'); }
+      else if (ret[2] >= 180) { notes.push(`قابل للإرجاع إلى ${ret[8]} (شركة رئيسية): ${ret[4]} علبة، تشغيلة ${ret[0]}`); kinds.push('ret'); } }
+    if (!x.mo && bl.some(r => r[3] === 'راكد') && rnd() < 0.15) { notes.push('وصلت كمية جديدة من هذا الصنف رغم وجود تشغيلة راكدة، أوقف الطلب حتى تُصرف القديمة'); kinds.push('rebuy'); }
+    if (!notes.length) return;
+    const last = bl.map(r => r[5]).filter(Boolean).sort().at(-1) || '', idle = x.mo ? null : Math.min(...bl.map(r => r[7]));
+    const vc = Math.round(x.st * cost[i]), vp = Math.round(x.st * price[i]);
+    b[bn].alerts.push([i, x.cls || clsOf(0, idle), x.st, vc, vp, x.mo, last, idle, r1(risk), Math.round(r1(risk) * price[i] + (exp0 ? vp : 0) + (ab ? 50 : 0)), notes, kinds, bl]);
+  });
+});
+const sumOf = (bn, admin) => {
+  const B = b[bn], cs = l => ({ n: 0, c: 0, p: 0, l }), sx = { stag: cs('راكد'), risk: cs('مهدد بالركود'), excess: cs('فائض عن الحركة'), aband: cs('تشغيلة متروكة') };
+  for (const r of B.stag) for (const v of Object.values(sx)) if (v.l === r[0]) { v.n++; v.c += r[9]; v.p += r[10]; }
+  const j = BR.indexOf(bn), cls = {}, al = { exp: 0, risk: 0, aband: 0, rebuy: 0, elsewhere: 0, ret: 0, returgent: 0 };
+  let items_ = 0, sc = 0, sp = 0;
+  S.forEach((row, i) => { const x = row[j]; if (!x.st) return; items_++; sc += x.st * cost[i]; sp += x.st * price[i]; if (x.cls) cls[x.cls] = (cls[x.cls] || 0) + 1; });
+  for (const a of B.alerts) for (const k of a[11]) al[k]++;
+  const ordQ = B.short.reduce((a, r) => a + r[9], 0), oc = B.short.reduce((a, r) => a + r[9] * cost[r[0]], 0), op = B.short.reduce((a, r) => a + r[9] * price[r[0]], 0);
+  const tv = side => B[side].reduce((a, r) => a + r[2] * price[r[1]], 0);
+  const fin = v => ({ n: v.n, c: admin ? v.c : null, p: v.p });
+  return { items: items_, stock_c: admin ? Math.round(sc) : null, stock_p: Math.round(sp), cls, below: B.short.length, ord_c: admin ? Math.round(oc) : null, ord_p: Math.round(op),
+    ord_n: B.short.filter(r => r[9] > 0).length, tin_n: B.tin.length, tin_p: Math.round(tv('tin')), tout_n: B.tout.length, tout_p: Math.round(tv('tout')),
+    stag: fin(sx.stag), risk: fin(sx.risk), excess: fin(sx.excess), aband: fin(sx.aband), alerts: al, _q: ordQ };
+};
+const hideCost = B => ({ ...B, alerts: B.alerts.map(r => { const x = r.slice(); x[3] = null; return x; }), stag: B.stag.map(r => { const x = r.slice(); x[9] = null; return x; }) });
+const invBase = { generated: NOW, data_time: '2026-12-10 17:45', branches: BR, rules: { COVER_MIN, COVER_MAX, FAST_90: 30, MED_90: 9 }, stock, items };
+const invAll = { ...invBase, scope: 'all', b: Object.fromEntries(BR.map(n => [n, { ...b[n], sum: sumOf(n, true) }])), order, company: Object.values(company) };
+const entries = [], partsDocs = {};
+const scopes = [['admin', invAll], ...BR.map(n => [n, { ...invBase, scope: 'branch', b: { [n]: { ...hideCost(b[n]), sum: sumOf(n, false) } } }])];
+scopes.forEach(([who, data], si) => {
+  const pw = PW[who], gz = zlib.gzipSync(Buffer.from(JSON.stringify(data)));
+  const s = crypto.randomBytes(16), key = crypto.pbkdf2Sync(Buffer.from(pw, 'utf8'), s, ITER, 32, 'sha256');
+  const enc = buf => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv); return [iv.toString('base64'), Buffer.concat([c.update(buf), c.final(), c.getAuthTag()]).toString('base64')]; };
+  const [ci, cc] = enc(Buffer.from('ok')), [iv, ct] = enc(gz), parts = [];
+  for (let k = 0; k * 700000 < ct.length; k++) { const id = `inv_p${si}_${k}`; partsDocs[id] = ct.slice(k * 700000, (k + 1) * 700000); parts.push(id); }
+  entries.push({ s: s.toString('base64'), ci, cc, i: iv, parts });
+});
+for (const [id, part] of Object.entries(partsDocs)) write(id, { part });
+write('inv_index', { vault: JSON.stringify({ iter: ITER, entries: entries.sort(() => rnd() - 0.5) }), stamp: NOW, data_time: invBase.data_time });
+
+// =====================================================================
+// Sales (same shape as the real sales builder)
+// =====================================================================
+const SCATS = ['دواء', 'تجميل', 'مستلزمات', 'حليب', 'حفايض', 'شركات'];
+function salesMonth(month, dim, elapsed, complete) {
+  const remaining = Math.max(dim - elapsed, 0), toDate = complete ? `${month}-${dim}` : TODAY;
+  const kpis = (net, target, list_net, list_target, list_base) => {
+    const due = target * elapsed / dim, ldue = list_target * elapsed / dim, dt = target / dim, need = remaining ? Math.max(target - net, 0) / remaining : 0;
+    return { net, target, due, ach_due: due ? net / due : null, ach_month: target ? net / target : null, daily_target: dt, avg_daily: net / elapsed,
+      need_daily: need, need_pct: dt ? need / dt : null, gap: due - net, list_net, list_target, list_ach_due: ldue ? list_net / ldue : null,
+      list_ach_month: list_target ? list_net / list_target : null, list_share: list_base ? list_net / list_base : null,
+      list_need_daily: remaining ? Math.max(list_target - list_net, 0) / remaining : 0 };
+  };
+  const days = Array.from({ length: Math.ceil(elapsed) }, (_, d) => `${month}-${String(d + 1).padStart(2, '0')}`);
+  const branches = BR.map((bn, j) => {
+    const target = ri(18, 45) * 10000, list_target = Math.round(target * 0.08), np = ri(2, 4), phs = [];
+    for (let k = 0; k < np; k++) {
+      const name = `صيدلي تجريبي ${j + 1}-${k + 1}`, perDay = target / dim / np * (0.75 + rnd() * 0.5);
+      const daily = Object.fromEntries(days.map(d => [d, Math.round(perDay * (0.6 + rnd() * 0.8))])), list_daily = Object.fromEntries(days.map(d => [d, Math.round(perDay * 0.08 * rnd() * 2)]));
+      const achieved = Object.values(daily).reduce((a, v) => a + v, 0), points = Math.round(achieved * 0.01), returns_vat = Math.round(achieved * 0.02);
+      const net_vat = achieved + points, gross_vat = net_vat + returns_vat, list_net = Object.values(list_daily).reduce((a, v) => a + v, 0);
+      const categories = SCATS.map(c => { const net = Math.round(achieved / 1.15 * (c === 'دواء' ? 0.5 : 0.1) * (0.6 + rnd() * 0.8)), cst = Math.round(net * (0.65 + rnd() * 0.15)); return { name: c, net, cost: cst, profit: net - cst }; }).sort((x, y) => y.net - x.net);
+      const cat_total = categories.reduce((a, c) => a + c.net, 0), cst = categories.reduce((a, c) => a + c.cost, 0);
+      const today = complete ? 0 : daily[TODAY] || 0;
+      phs.push({ name, net: Math.round(achieved / 1.15), net_vat, points, invoices: ri(300, 1200), returns_vat, gross_vat, list_net, incentive: Math.round(list_net * 0.05),
+        list_items: Array.from({ length: 5 }, (_, q) => ({ item: items[(j * 13 + k * 5 + q) % N][1], net: ri(200, 2000), qty: ri(5, 80), incentive: ri(10, 100) })).sort((x, y) => y.net - x.net),
+        today_vat: today, today_points: 0, today_returns: 0, today_invoices: complete ? 0 : ri(10, 60),
+        pay: { 'كاش': Math.round(net_vat * 0.45), 'فيزا': Math.round(net_vat * 0.4), stc: Math.round(net_vat * 0.1), 'آجل': 0, 'نقاط': points },
+        daily, list_daily, uncosted_net: 0, achieved, today, list_today: complete ? 0 : list_daily[TODAY] || 0, categories, cat_total, cost: cst, profit: cat_total - cst,
+        margin: cat_total ? (cat_total - cst) / cat_total : null });
+    }
+    const tot = phs.reduce((a, p) => a + p.achieved, 0), ct = phs.reduce((a, p) => a + p.cat_total, 0), sum = f => phs.reduce((a, p) => a + (p[f] || 0), 0);
+    phs.forEach(p => { p.kpi = kpis(p.achieved, target / np, p.list_net, list_target / np, p.cat_total); p.share = tot ? p.achieved / tot : null; });
+    const categories = SCATS.map(c => { const net = phs.reduce((a, p) => a + p.categories.find(x => x.name === c).net, 0), cst = phs.reduce((a, p) => a + p.categories.find(x => x.name === c).cost, 0); return { name: c, net, cost: cst, profit: net - cst }; }).sort((x, y) => y.net - x.net);
+    const bcost = categories.reduce((a, c) => a + c.cost, 0);
+    return { key: bn, name: bn, pharmacy: 'صيدلية تجريبية - ' + bn, has_data: true, kpi: kpis(tot, target, sum('list_net'), list_target, ct),
+      incentive: sum('incentive'), net_vat: sum('net_vat'), points: sum('points'), today: sum('today'), list_today: sum('list_today'), cat_total: ct, categories,
+      cost: bcost, profit: ct - bcost, margin: ct ? (ct - bcost) / ct : null, uncosted_net: 0,
+      daily: days.map(d => ({ day: d, net: phs.reduce((a, p) => a + p.daily[d], 0), list: phs.reduce((a, p) => a + p.list_daily[d], 0),
+        by: Object.fromEntries(phs.map(p => [p.name, p.daily[d]])), lby: Object.fromEntries(phs.map(p => [p.name, p.list_daily[d]])) })),
+      pharmacists: phs.sort((x, y) => y.achieved - x.achieved) };
+  }).sort((a, c) => (c.kpi.ach_due || 0) - (a.kpi.ach_due || 0));
+  return { month, complete, has_target: true, date: toDate, data_time: complete ? `${month}-${dim} 23:59` : '2026-12-10 17:45', days_in_month: dim,
+    elapsed, remaining: Math.round(remaining * 100) / 100, source: 'demo', generated: NOW, branches };
+}
+const PRIVATE = new Set(['cost', 'profit', 'margin', 'uncosted_net']);
+const strip = o => Array.isArray(o) ? o.map(strip) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k]) => !PRIVATE.has(k)).map(([k, v]) => [k, strip(v)])) : o;
+const seal = (obj, pw) => { const { s, i, c } = sealRaw(Buffer.from(JSON.stringify(obj)), pw); return { s, i, c }; };
+const cur = salesMonth('2026-12', 31, 9.74, false), prev = salesMonth('2026-11', 30, 30, true);
+const blobs = [seal({ ...cur, scope: 'all', archive_months: [prev.month] }, PW.admin), ...cur.branches.map(br => seal(strip({ ...cur, scope: 'branch', branches: [br] }), PW[br.name]))];
+write('current', { vault: JSON.stringify({ iter: ITER, blobs: blobs.sort(() => rnd() - 0.5) }), stamp: NOW, data_time: cur.data_time, month: cur.month });
+write('arch_' + prev.month, { vault: JSON.stringify({ iter: ITER, blobs: [seal({ ...prev, scope: 'all' }, PW.admin)] }), stamp: NOW, month: prev.month });
+console.log('demo written to', OUT, fs.readdirSync(OUT).join(' '));
