@@ -24,6 +24,7 @@ h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}.num{font-variant-numeric:t
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <script src="demo.js"></script>
+<script type="module" src="session.js"></script>
 </head>
 <body>
 <style>
@@ -47,6 +48,7 @@ h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}.num{font-variant-numeric:t
   <div id="err" role="alert"></div>
   <label class="rem"><input type="checkbox" id="rem" checked> تذكّر كلمة المرور على هذا الجهاز</label>
   <div class="mute small" style="margin-top:6px">آخر تحديث للبيانات: <span class="num" id="stamp">…</span></div>
+  <div class="mute small" style="margin-top:10px">لديك اسم مستخدم؟ <a href="./">ادخل من الرئيسية</a></div>
   <a class="home" href="./">← الرئيسية</a>
  </form>
 </section>
@@ -144,9 +146,9 @@ td.n{text-align:end}
 {
 const FS = 'https://firestore.googleapis.com/v1/projects/easy-brand-pharmacy/databases/(default)/documents/dash/';
 const KEY = 'AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s';
-let VAULT = null, PW = null, STAMP = '';
+let SESS = null, VAULT = null, PW = null, STAMP = '';
 async function fetchDoc(id) {
-  const r = await fetch(EB_URL(FS, id, KEY), {cache: 'no-store'});
+  const r = await fetch(EB_URL(FS, id, KEY), {cache: 'no-store', headers: await EB_HDR()});
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const f = (await r.json()).fields || {};
   return {vault: JSON.parse(f.vault.stringValue), stamp: f.stamp ? f.stamp.stringValue : ''};
@@ -187,15 +189,17 @@ $('lf').addEventListener('submit', async e => {
   const pw = $('pw').value.trim(); if (!pw) return;
   await login(pw, true);
 });
-async function login(pw, typed) {
+async function login(pw, typed, fromSession) {
   $('go').disabled = true; $('go').textContent = 'جارٍ التحقق…'; $('err').textContent = '';
-  try { if (!VAULT) await loadVault(); } catch (e) { $('go').disabled = false; $('go').textContent = 'دخول'; $('err').textContent = 'تعذّر تحميل البيانات. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.'; return; }
+  try { if (!VAULT) await loadVault(); } catch (e) { $('go').disabled = false; $('go').textContent = 'دخول'; $('err').textContent = 'تعذّر تحميل البيانات. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.'; return false; }
   const d = await unlock(pw);
   $('go').disabled = false; $('go').textContent = 'دخول';
-  if (!d) { if (typed) $('err').textContent = 'كلمة المرور غير صحيحة.'; try { localStorage.removeItem(EB_LS); } catch (e) {} return; }
-  PW = pw; try { $('rem').checked ? localStorage.setItem(EB_LS, pw) : localStorage.removeItem(EB_LS); } catch (e) {}
+  if (!d) { if (typed) $('err').textContent = 'كلمة المرور غير صحيحة.'; if (!fromSession) try { localStorage.removeItem(EB_LS); } catch (e) {} return false; }
+  PW = pw; if (!fromSession) try { $('rem').checked ? localStorage.setItem(EB_LS, pw) : localStorage.removeItem(EB_LS); } catch (e) {}
   D = d; CUR = d; $('pw').value = ''; $('lock').style.display = 'none'; $('app').style.display = 'block';
   view = D.scope === 'all' ? 'all' : D.branches[0].key; render();
+  if (fromSession && window.EB_LOG) EB_LOG('فتح المبيعات');
+  return true;
 }
 // تحديث تلقائي: كل 5 دقائق نتحقق من وجود بيانات أحدث (التحديث نفسه يصل كل نصف ساعة)
 async function refresh() {
@@ -224,10 +228,17 @@ $('rf').addEventListener('click', async () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 (async () => {
   try { await loadVault(); } catch (e) { $('stamp').textContent = 'تعذّر التحميل'; }
+  // signed in (username or the owner's Google account): open with this user's own data keys
+  SESS = await EB_SESS();
+  if (SESS && VAULT) {
+    if (!SESS.can('sales')) { $('err').textContent = 'ليس لديك صلاحية على المبيعات. راجع الإدارة.'; return; }
+    for (const k of SESS.keys) if (await login(k, false, true)) return;
+    if (SESS.kind !== 'owner') { $('err').textContent = 'لم تُفعَّل بيانات حسابك بعد. راجع الإدارة.'; return; }
+  }
   let saved = null; try { saved = localStorage.getItem(EB_LS); } catch (e) {}
   if (saved && VAULT) login(saved, false);
 })();
-$('out').addEventListener('click', () => { D = null; CUR = null; PW = null; ARCH = {}; try { localStorage.removeItem(EB_LS); } catch (e) {} $('td').innerHTML = ''; $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
+$('out').addEventListener('click', async () => { D = null; CUR = null; PW = null; ARCH = {}; try { localStorage.removeItem(EB_LS); } catch (e) {} if (SESS && window.EB_LOGOUT) { await EB_LOGOUT(); location.href = './' + (EB_DEMO ? '?demo=1' : ''); return; } $('td').innerHTML = ''; $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
 
 function render() {
   const live = D.branches.filter(b => b.has_data);

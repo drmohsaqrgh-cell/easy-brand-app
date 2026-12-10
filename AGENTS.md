@@ -6,7 +6,13 @@ Easy Brand pharmacies web app (Firebase Hosting, plain HTML/CSS/JS, Arabic, RTL)
 - `sales.html` and `inventory.html` read encrypted documents from Firestore collection `dash` (`current`, `arch_*`, `inv_index`, `inv_p*`).
 - The data is encrypted on the management PC with AES-256-GCM, key = PBKDF2-SHA256 (250000 iterations) of a branch or management password. The page decrypts it in the browser with WebCrypto; inventory data is also gzip-compressed (DecompressionStream).
 - Management password -> all branches, cost values included. Branch password -> that branch only, public prices only (cost fields are null).
-- The remembered password is kept in `localStorage` key `eb_dash`, shared by both pages.
+- The remembered password is kept in `localStorage` key `eb_dash`, shared by both pages (old fallback).
+
+## Users and permissions (do not break this)
+- `index.html` is the sign-in + home page. Branches and managers sign in with a username + password created by the owner in `users.html`; the owner signs in with Google (`dr.moh.saqr.gh@gmail.com`).
+- `auth.js` holds the session, the screens list (`MODS`) and permission checks; `session.js` hands the session to `sales.html` / `inventory.html`, which open with the data keys of that user (`keys/{uid}`).
+- Firestore: `users/{uid}` (profile + `perm`), `keys/{uid}` (data passwords this user may use), `logins/{username}`, `secure/scopes` (data passwords, owner only), `activity`. Rules in `firestore.rules` enforce it on the server.
+- Changes to `auth.js`, `session.js`, `users.html`, `firestore.rules`, or the sign-in / key handling in `sales.html`, `inventory.html`, `demo.js` need the owner's approval: never auto-merge them.
 
 ## Demo mode
 - `public/demo.js` + `?demo=1` makes the pages read invented data from `public/demo/*.json` (passwords `demo`, `demo1`..`demo5`).

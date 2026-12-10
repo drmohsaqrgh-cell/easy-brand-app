@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>المستخدمون والصلاحيات</title>
+<meta name="theme-color" content="#10231e">
+<link rel="icon" href="icons/logo-v2.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#1d3c8f;--g2:#dde5f5;--bg:#f4f7f6;--card:#fff;--ink:#10231e;--mute:#5b6f69;--line:#dfe8e5;--ok:#13865f;--bad:#b3402c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+header{background:#10231e;color:#fff;padding:calc(20px + env(safe-area-inset-top)) 20px 20px}
+.wrap{max-width:1180px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{margin:0;font-size:26px}h2{margin:0 0 10px;font-size:18px}
+header small{color:#c9d6d2}
+header a{color:#fff;font-size:14px}
+main{padding:20px 16px 40px}
+.lay{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+aside{flex:1 1 260px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px}
+.ed{flex:999 1 560px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.grp{font-size:12px;color:var(--mute);padding:10px 8px 4px}
+.u{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:start;font:inherit;background:none;border:0;border-radius:12px;padding:10px 12px;min-height:48px;cursor:pointer;color:inherit}
+.u:hover{background:var(--bg)}.u[aria-current=true]{background:var(--g2)}
+.u small{color:var(--mute)}.st{font-size:12px;font-weight:700}.st.on{color:var(--ok)}.st.off{color:var(--bad)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+input[type=text],select{font:inherit;font-size:15px;padding:10px;border:1.5px solid var(--line);border-radius:10px;min-height:44px;background:#fff;color:var(--ink);width:100%}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{display:flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:999px;padding:6px 14px;min-height:44px;cursor:pointer}
+.chip:has(input:checked){border-color:var(--g);background:var(--g2)}
+.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 18px;min-height:46px;cursor:pointer}
+.pri{background:var(--g);color:#fff}.sec{background:var(--g2);color:var(--g)}.dan{background:#fdecea;color:#9b2c1e}.okb{background:#e3f5ec;color:#0c5a3f}
+.btn:disabled{opacity:.55;cursor:wait}
+.t{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+.t th,.t td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+.t thead th{font-size:12px;color:var(--mute);font-weight:500;background:var(--bg)}
+.t td.c,.t th.c{text-align:center}.t input{width:20px;height:20px}
+.na{color:#a9b8b4}
+.note{font-size:13px;color:var(--mute)}
+.warn{background:#fff7e0;color:#6b4a00;border-radius:12px;padding:12px;font-size:14px}
+.err{color:var(--bad);font-size:14px;min-height:20px}
+.pwbox{background:#e3f5ec;border:1.5px solid #9fd4bd;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.pwbox code{font-size:22px;direction:ltr;letter-spacing:1px;background:#fff;border-radius:10px;padding:8px 12px;align-self:flex-start;user-select:all}
+.log{font-size:14px;display:flex;flex-direction:column;gap:4px}
+[hidden]{display:none!important}
+@media(max-width:640px){.row{grid-template-columns:1fr}}
+</style>
+<script src="demo.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+ <div><small>لوحة التحكم · المدير العام فقط</small><h1>المستخدمون والصلاحيات</h1></div>
+ <div class="chips"><button class="btn" id="new" type="button" style="background:#fff;color:#10231e" hidden>+ إضافة مستخدم</button><a href="./">الرئيسية</a></div>
+</div></header>
+<main><div class="wrap">
+ <div class="card" id="gate">جارٍ التحقق…</div>
+ <div class="warn" id="nokeys" hidden style="margin-bottom:14px">مفاتيح البيانات لم تصل بعد من جهاز الإدارة. يمكنك إنشاء المستخدمين الآن، وتُفعَّل بياناتهم تلقائيًا عند فتح هذه الصفحة بعد التحديث القادم (خلال نصف ساعة).</div>
+ <div class="lay" id="lay" hidden>
+  <aside id="list" aria-label="المستخدمون"></aside>
+  <div class="ed" id="ed"></div>
+ </div>
+</div></main>
+<script type="module">
+import { app, auth, db, fs } from "./common.js";
+import { firebaseConfig } from "./firebase-config.js";
+import { getSession, MODS, ACT_NAME, TEMPLATES, KEY_ALL, KEY_NOCOST } from "./auth.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signOut, inMemoryPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const BRANCHES = ["الزاهر", "جعرانة", "الشرايع", "العمرة", "بطحاء"];
+const MAIL = "users.easy-brand-pharmacy.app";
+let SC = null, USERS = [], SEL = null, PW_SHOWN = null;
+
+// ---------- storage: Firestore, or memory in demo mode ----------
+const demoStore = { users: [
+  { uid: "d1", username: "demo1", name: "الزاهر", kind: "branch", active: true, scope: "الزاهر", cost: false, perm: TEMPLATES.branch.perm, n: 1 },
+  { uid: "d2", username: "po", name: "مدير المشتريات", kind: "manager", active: true, scope: "all", cost: true, perm: TEMPLATES.po.perm, n: 1 }] };
+const store = window.EB_DEMO ? {
+  async list() { return demoStore.users.map(u => ({ ...u })); },
+  async save(u) { const i = demoStore.users.findIndex(x => x.uid === u.uid); i >= 0 ? demoStore.users[i] = { ...u } : demoStore.users.push({ ...u }); },
+  async taken(name) { return demoStore.users.some(u => u.username === name && !u.replacedBy); },
+  async createAccount(name, n) { return { uid: "d" + Date.now() }; },
+  async activity() { return [{ at: new Date(), what: "دخول (تجريبي)" }]; },
+} : {
+  async list() { const q = await fs.getDocs(fs.collection(db, "users")); return q.docs.map(d => ({ uid: d.id, ...d.data() })); },
+  async save(u, keys) {
+    const { uid, ...p } = u;
+    const b = fs.writeBatch(db);
+    b.set(fs.doc(db, "users", uid), { ...p, updatedAt: fs.serverTimestamp() });
+    b.set(fs.doc(db, "keys", uid), { k: keys });
+    if (!u.replacedBy) b.set(fs.doc(db, "logins", u.username), { email: u.email, uid });
+    await b.commit();
+  },
+  async taken(name) { return (await fs.getDoc(fs.doc(db, "logins", name))).exists(); },
+  async createAccount(name, n, pw) {
+    const a2 = getAuth(initializeApp(firebaseConfig, "creator-" + Date.now()));
+    await setPersistence(a2, inMemoryPersistence);
+    const email = `${name}.${n}@${MAIL}`;
+    const r = await createUserWithEmailAndPassword(a2, email, pw);
+    await signOut(a2);
+    return { uid: r.user.uid, email };
+  },
+  async activity(uid) {
+    const q = await fs.getDocs(fs.query(fs.collection(db, "activity"), fs.where("uid", "==", uid)));
+    return q.docs.map(d => d.data()).map(x => ({ ...x, at: x.at && x.at.toDate ? x.at.toDate() : null })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+  },
+};
+function keysFor(u) {
+  if (!u.active) return [];
+  if (window.EB_DEMO) return [u.scope === "all" ? "demo" : "demo" + (BRANCHES.indexOf(u.scope) + 1)];
+  if (!SC) return [];
+  return [u.scope === "all" ? SC[u.cost ? KEY_ALL : KEY_NOCOST] : SC[u.scope]].filter(Boolean);
+}
+function genPw() {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", v = crypto.getRandomValues(new Uint32Array(12));
+  return [...v].map(x => a[x % a.length]).join("");
+}
+
+// ---------- list ----------
+function renderList() {
+  const live = USERS.filter(u => !u.replacedBy).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const grp = (t, arr) => arr.length ? `<div class="grp">${t}</div>` + arr.map(u => `<button class="u" type="button" data-uid="${esc(u.uid)}" aria-current="${SEL && SEL.uid === u.uid}"><span>${esc(u.name)} <small dir="ltr">${esc(u.username)}</small></span><span class="st ${u.active ? "on" : "off"}">${u.active ? "نشط" : "موقوف"}</span></button>`).join("") : "";
+  $("list").innerHTML = (grp("الفروع (نقاط البيع)", live.filter(u => u.kind === "branch")) + grp("المديرون", live.filter(u => u.kind !== "branch"))) || '<div class="note" style="padding:10px">لا يوجد مستخدمون بعد. اضغط «إضافة مستخدم».</div>';
+  $("list").querySelectorAll("[data-uid]").forEach(b => b.onclick = () => { PW_SHOWN = null; edit(USERS.find(u => u.uid === b.dataset.uid)); });
+}
+
+// ---------- editor ----------
+function edit(u) {
+  SEL = u; renderList();
+  const isNew = !u.uid;
+  const perm = u.perm || {};
+  const box = (m, a) => m.acts.includes(a) ? `<input type="checkbox" data-m="${m.id}" data-a="${a}" ${perm[m.id] && perm[m.id][a] ? "checked" : ""} aria-label="${ACT_NAME[a]}: ${esc(m.name)}">` : '<span class="na">—</span>';
+  $("ed").innerHTML = `
+  ${PW_SHOWN ? `<div class="pwbox" role="status"><b>كلمة المرور لـ <span dir="ltr">${esc(PW_SHOWN.user)}</span>: تظهر الآن فقط، انسخها وسلّمها لصاحبها</b><code>${esc(PW_SHOWN.pw)}</code><div class="chips"><button class="btn okb" type="button" id="cp">نسخ اسم المستخدم وكلمة المرور</button><span class="note">لن تظهر مرة أخرى. إذا ضاعت، ولّد كلمة مرور جديدة.</span></div></div>` : ""}
+  <div class="card">
+   <h2>${isNew ? "مستخدم جديد" : "بيانات المستخدم"}</h2>
+   <div class="row">
+    <label class="f">الاسم الظاهر<input type="text" id="fname" value="${esc(u.name || "")}" placeholder="مثال: صيدلية الزاهر"></label>
+    <label class="f">اسم المستخدم (إنجليزي)<input type="text" id="fuser" dir="ltr" value="${esc(u.username || "")}" ${isNew ? "" : "disabled"} placeholder="zaher" autocapitalize="off" spellcheck="false"></label>
+    <label class="f">قالب جاهز<select id="ftpl"><option value="">— اختر لملء الصلاحيات —</option>${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("")}</select></label>
+   </div>
+   <div class="chips" style="margin-top:12px">
+    <span class="note">النوع:</span>
+    <label class="chip"><input type="radio" name="kind" value="branch" ${u.kind === "branch" ? "checked" : ""}> فرع (نقطة بيع)</label>
+    <label class="chip"><input type="radio" name="kind" value="manager" ${u.kind !== "branch" ? "checked" : ""}> مدير</label>
+   </div>
+   ${isNew ? "" : `<div class="chips" style="margin-top:14px">
+    <button class="btn sec" type="button" id="reset">توليد كلمة مرور جديدة</button>
+    <button class="btn ${u.active ? "dan" : "okb"}" type="button" id="toggle">${u.active ? "إيقاف المستخدم" : "إعادة التفعيل"}</button>
+   </div>`}
+  </div>
+  <div class="card">
+   <h2>ما يراه: الفروع والأرقام الحساسة</h2>
+   <div class="chips">
+    <label class="chip"><input type="radio" name="scope" value="all" ${u.scope === "all" ? "checked" : ""}> كل الفروع</label>
+    ${BRANCHES.map(b => `<label class="chip"><input type="radio" name="scope" value="${b}" ${u.scope === b ? "checked" : ""}> ${b} فقط</label>`).join("")}
+   </div>
+   <div class="chips" style="margin-top:12px">
+    <label class="chip" id="costwrap"><input type="checkbox" id="fcost" ${u.cost ? "checked" : ""}> يرى التكلفة والأرباح</label>
+    <span class="note" id="costnote"></span>
+   </div>
+  </div>
+  <div class="card">
+   <h2>الصلاحيات لكل شاشة</h2>
+   <div class="note" style="margin-bottom:8px">بدون «عرض» لا تظهر الشاشة له أصلًا. «تعديل» = يغيّر ويحفظ. «اعتماد» = يعتمد نهائيًا.</div>
+   <div style="overflow-x:auto"><table class="t" style="min-width:560px">
+    <thead><tr><th scope="col" style="width:52%">الشاشة</th><th scope="col" class="c" style="width:16%">عرض</th><th scope="col" class="c" style="width:16%">تعديل</th><th scope="col" class="c" style="width:16%">اعتماد</th></tr></thead>
+    <tbody>${MODS.map(m => `<tr><th scope="row" style="font-weight:500">${esc(m.name)}${m.soon ? ' <small class="note">(قريبًا)</small>' : ""}</th><td class="c">${box(m, "v")}</td><td class="c">${box(m, "e")}</td><td class="c">${box(m, "a")}</td></tr>`).join("")}
+     <tr><th scope="row" style="font-weight:500">المستخدمون والصلاحيات</th><td class="c note">لك وحدك</td><td class="c"><span class="na">—</span></td><td class="c"><span class="na">—</span></td></tr></tbody>
+   </table></div>
+   <div class="chips" style="margin-top:14px"><button class="btn pri" type="button" id="save">${isNew ? "إنشاء المستخدم" : "حفظ"}</button><span class="note">يُطبَّق فورًا، حتى لو كان المستخدم داخلًا الآن (عند فتح الصفحة التالية).</span></div>
+   <div class="err" id="ferr" role="alert"></div>
+  </div>
+  ${isNew ? "" : `<div class="card"><h2>سجل النشاط</h2><div class="log" id="log">جارٍ التحميل…</div></div>`}`;
+
+  const scopeVal = () => (document.querySelector('input[name=scope]:checked') || {}).value;
+  const syncCost = () => { const all = scopeVal() === "all"; $("fcost").disabled = !all; if (!all) $("fcost").checked = false; $("costnote").textContent = all ? "" : "الفرع الواحد يرى الأسعار فقط، بدون تكلفة."; };
+  document.querySelectorAll("input[name=scope]").forEach(r => r.onchange = syncCost); syncCost();
+  // view is required for edit/approve; un-checking view clears the rest
+  $("ed").querySelectorAll("input[data-m]").forEach(c => c.onchange = () => {
+    const m = c.dataset.m, get = a => $("ed").querySelector(`input[data-m="${m}"][data-a="${a}"]`);
+    if (c.dataset.a !== "v" && c.checked && get("v")) get("v").checked = true;
+    if (c.dataset.a === "v" && !c.checked) ["e", "a"].forEach(a => get(a) && (get(a).checked = false));
+  });
+  $("ftpl").onchange = e => {
+    const t = TEMPLATES[e.target.value]; if (!t) return;
+    $("ed").querySelectorAll("input[data-m]").forEach(c => c.checked = !!(t.perm[c.dataset.m] || {})[c.dataset.a]);
+    document.querySelector(`input[name=kind][value=${e.target.value === "branch" ? "branch" : "manager"}]`).checked = true;
+  };
+  if ($("cp")) $("cp").onclick = async () => { try { await navigator.clipboard.writeText(`اسم المستخدم: ${PW_SHOWN.user}\nكلمة المرور: ${PW_SHOWN.pw}\nالرابط: ${location.origin}`); $("cp").textContent = "تم النسخ"; } catch (e) { $("cp").textContent = "انسخها يدويًا"; } };
+  $("save").onclick = () => save(isNew);
+  if (!isNew) {
+    $("reset").onclick = () => resetPw(u);
+    $("toggle").onclick = () => { if (!u.active || confirmBox(`إيقاف ${u.name}؟ لن يستطيع فتح أي بيانات حتى تعيد تفعيله.`)) { const x = { ...u, active: !u.active }; persist(x, u.active ? "أوقفته" : "أعدت تفعيله"); } };
+    store.activity(u.uid).then(a => { if (SEL !== u || !$("log")) return; $("log").innerHTML = a.length ? a.map(x => `<div><span class="note" dir="ltr">${x.at ? x.at.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : ""}</span> · ${esc(x.what)}</div>`).join("") : '<span class="note">لا يوجد نشاط بعد.</span>'; }).catch(() => { if ($("log")) $("log").textContent = "تعذّر تحميل السجل."; });
+  }
+}
+const confirmBox = m => window.confirm(m);
+
+function readForm(base) {
+  const perm = {};
+  $("ed").querySelectorAll("input[data-m]:checked").forEach(c => { (perm[c.dataset.m] ||= {})[c.dataset.a] = true; });
+  const scope = (document.querySelector('input[name=scope]:checked') || {}).value;
+  return { ...base, name: $("fname").value.trim(), kind: document.querySelector('input[name=kind]:checked').value, scope, cost: scope === "all" && $("fcost").checked, perm };
+}
+async function persist(u, msg) {
+  const keys = keysFor(u);
+  try { await store.save(u, keys); USERS = await store.list(); const x = USERS.find(z => z.uid === u.uid); edit(x || u); toast(msg || "تم الحفظ"); }
+  catch (e) { $("ferr").textContent = "تعذّر الحفظ: " + (e.code || e.message); }
+}
+async function save(isNew) {
+  $("ferr").textContent = "";
+  const f = readForm(SEL);
+  if (!f.name) return $("ferr").textContent = "اكتب الاسم الظاهر.";
+  if (!f.scope) return $("ferr").textContent = "اختر الفروع التي يراها.";
+  if (!isNew) return persist(f, "تم حفظ الصلاحيات");
+  const name = $("fuser").value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{1,29}$/.test(name)) return $("ferr").textContent = "اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من حرفين إلى 30.";
+  $("save").disabled = true;
+  try {
+    if (await store.taken(name)) throw new Error("اسم المستخدم مستخدم من قبل.");
+    const pw = genPw(), acc = await store.createAccount(name, 1, pw);
+    const u = { ...f, uid: acc.uid, email: acc.email || "", username: name, n: 1, active: true, createdAt: new Date().toISOString() };
+    PW_SHOWN = { user: name, pw };
+    await persist(u, "تم إنشاء المستخدم");
+  } catch (e) { $("ferr").textContent = e.code === "auth/weak-password" ? "كلمة المرور ضعيفة." : (e.message || e.code); }
+  if ($("save")) $("save").disabled = false;
+}
+// new password = a new sign-in account for the same username; the old one is switched off at once
+async function resetPw(u) {
+  if (!confirmBox(`توليد كلمة مرور جديدة لـ ${u.name}؟ كلمة المرور القديمة تتوقف فورًا.`)) return;
+  try {
+    const n = (u.n || 1) + 1, pw = genPw(), acc = await store.createAccount(u.username, n, pw);
+    const nu = { ...u, uid: acc.uid, email: acc.email || "", n, active: true };
+    delete nu.replacedBy;
+    await store.save({ ...u, active: false, replacedBy: acc.uid }, []);
+    PW_SHOWN = { user: u.username, pw };
+    await persist(nu, "تم توليد كلمة مرور جديدة");
+  } catch (e) { $("ferr").textContent = "تعذّر: " + (e.code || e.message); }
+}
+let tt; function toast(m) { let t = $("toast"); if (!t) { document.body.insertAdjacentHTML("beforeend", '<div id="toast" role="status" style="position:fixed;bottom:18px;inset-inline:0;margin:auto;width:max-content;max-width:92vw;background:#10231e;color:#fff;border-radius:12px;padding:10px 16px;z-index:50"></div>'); t = $("toast"); } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3500); }
+
+// ---------- start: owner only ----------
+(async () => {
+  const s = await getSession();
+  if (!s || !s.owner) { $("gate").innerHTML = 'هذه الصفحة للمدير العام فقط. <a href="./">الرئيسية</a>'; return; }
+  if (!window.EB_DEMO) { try { const d = await fs.getDoc(fs.doc(db, "secure", "scopes")); SC = d.exists() ? JSON.parse(d.data().v) : null; } catch (e) { SC = null; } }
+  $("nokeys").hidden = !!SC || !!window.EB_DEMO;
+  try { USERS = await store.list(); } catch (e) { $("gate").textContent = "تعذّر تحميل المستخدمين: " + (e.code || e.message); return; }
+  // keep every user's data keys in step with their permissions (e.g. after the PC sent new keys)
+  if (SC) for (const u of USERS.filter(x => !x.replacedBy && x.active)) {
+    try { const k = await fs.getDoc(fs.doc(db, "keys", u.uid)), want = keysFor(u); if (!k.exists() || JSON.stringify(k.data().k) !== JSON.stringify(want)) await fs.setDoc(fs.doc(db, "keys", u.uid), { k: want }); } catch (e) {}
+  }
+  $("gate").hidden = true; $("lay").hidden = false; $("new").hidden = false;
+  $("new").onclick = () => { PW_SHOWN = null; edit({ kind: "branch", scope: "", perm: TEMPLATES.branch.perm, active: true }); };
+  renderList();
+  const first = USERS.find(u => !u.replacedBy);
+  first ? edit(first) : $("new").click();
+})();
+</script>
+</body>
+</html>

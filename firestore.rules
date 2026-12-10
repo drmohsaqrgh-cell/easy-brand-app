@@ -40,6 +40,44 @@ service cloud.firestore {
         && request.resource.data.acc is number && request.resource.data.dist is number;
     }
 
+    // ---------- المستخدمون والصلاحيات (users.html: يديرها المالك فقط) ----------
+    function uploader() { return request.auth != null && request.auth.token.email == 'uploader@easy-brand-pharmacy.app'; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function activeUser() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && profile().active == true; }
+    function can(m) { return activeUser() && profile().perm[m].v == true; }
+
+    // ملف كل مستخدم وصلاحياته: يقرؤه صاحبه والمالك، ويكتبه المالك فقط
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+    // مفاتيح فك البيانات المسموحة لكل مستخدم: لا يقرؤها إلا صاحبها وهو نشط، والمالك
+    match /keys/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && activeUser());
+      allow write: if isAdmin();
+    }
+    // اسم المستخدم -> حساب الدخول (يُقرأ واحدًا واحدًا عند الدخول، ولا تُعرض القائمة)
+    match /logins/{name} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+    // كلمات مرور البيانات: يرفعها جهاز الإدارة، ولا يقرؤها إلا المالك (بموافقته)
+    match /secure/{id} {
+      allow read: if isAdmin();
+      allow write: if isAdmin() || uploader();
+    }
+    // سجل النشاط: المستخدم يضيف سطرًا باسمه فقط، والمالك يقرأ
+    match /activity/{id} {
+      allow read: if isAdmin();
+      allow update, delete: if false;
+      allow create: if activeUser()
+        && request.resource.data.keys().hasOnly(['uid','what','at','ua'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.what is string && request.resource.data.what.size() <= 120;
+    }
+
     // داشبورد المبيعات: بيانات مشفّرة بكلمة مرور كل فرع، تُقرأ فقط بعد فكّها بكلمة المرور الصحيحة.
     // يرفعها جهاز الإدارة كل نصف ساعة بحساب الرفع فقط.
     match /dash/{id} {

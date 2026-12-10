@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{--g:#1d3c8f;--bg:#f4f7f6;--card:#fff;--ink:#10231e;--mute:#5b6f69;--line:#dfe8e5}
+:root{--g:#1d3c8f;--bg:#f4f7f6;--card:#fff;--ink:#10231e;--mute:#5b6f69;--line:#dfe8e5;--bad:#b3402c}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",Tahoma,sans-serif;min-height:100vh}
 header{background:var(--g);color:#fff;padding:calc(28px + env(safe-area-inset-top)) 20px 64px}
@@ -19,6 +19,8 @@ header .brand{display:flex;align-items:center;gap:12px}
 header img{width:52px;height:52px;border-radius:13px;box-shadow:0 0 0 2px #ffffff55}
 h1{margin:0;font-size:26px}
 header p{margin:4px 0 0;opacity:.85}
+.who{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.who button{font:inherit;font-size:14px;background:#ffffff22;color:#fff;border:0;border-radius:999px;padding:8px 16px;min-height:40px;cursor:pointer}
 main{padding:0 16px 32px;margin-top:-40px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .tile{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;text-decoration:none;color:inherit;min-height:150px;box-shadow:0 6px 20px #1d3c8f14}
@@ -29,31 +31,93 @@ main{padding:0 16px 32px;margin-top:-40px}
 .tile span{font-size:14px;color:var(--mute)}
 .soon{opacity:.6;pointer-events:none}
 .tag{align-self:flex-start;font-size:12px;background:#f4c34a;color:#2b1d00;border-radius:999px;padding:1px 10px;font-weight:700}
+.own{background:#10231e;color:#fff;border-color:#10231e}.own span{color:#c9d6d2}.own .ic{background:#ffffff1f}.own .ic svg{stroke:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 6px 20px #1d3c8f14;max-width:420px;margin:auto}
+.card h2{margin:0 0 4px;font-size:22px}
+label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
+input[type=text],input[type=password]{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);min-height:48px}
+input:focus{outline:3px solid #1d3c8f55;outline-offset:1px}
+.btn{width:100%;font:inherit;font-weight:700;font-size:17px;border:0;border-radius:14px;min-height:52px;background:var(--g);color:#fff;cursor:pointer;margin-top:18px}
+.btn:disabled{opacity:.6;cursor:wait}
+.link{background:none;border:0;font:inherit;color:var(--g);cursor:pointer;padding:8px 0;min-height:44px;text-decoration:underline}
+#err{color:var(--bad);min-height:22px;margin-top:10px;font-size:14px}
+.alt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:14px}
+.msg{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;text-align:center}
 footer{text-align:center;color:var(--mute);font-size:13px;padding:8px 16px 24px}
+[hidden]{display:none!important}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
 </style>
 <script src="demo.js"></script>
 </head>
 <body>
-<header><div class="wrap brand"><img src="icons/logo-v2.png" alt=""><div><h1>صيدليات ايزي براند</h1><p>المبيعات · الدوام · المخزون</p></div></div></header>
+<header><div class="wrap">
+ <div class="brand"><img src="icons/logo-v2.png" alt=""><div><h1>صيدليات ايزي براند</h1><p id="hsub">…</p></div></div>
+ <div class="who" id="who" hidden><span id="wname"></span><button type="button" id="out">خروج</button></div>
+</div></header>
 <main><div class="wrap">
- <div class="grid">
-  <a class="tile" href="sales.html">
-   <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
-   <b>داشبورد المبيعات</b><span>المبيعات والليستة اليوم ومن أول الشهر · يتحدث كل نصف ساعة</span></a>
-  <a class="tile" href="attendance.html">
-   <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-   <b>تسجيل الدوام</b><span>دخول وخروج بالموقع</span></a>
-  <a class="tile soon" href="expiry.html" aria-disabled="true">
-   <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/></svg></div>
-   <b>النير إكسباير والجرد</b><span>إدخال الكميات الفعلية</span><i class="tag">قريباً</i></a>
-  <a class="tile" href="inventory.html">
-   <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg></div>
-   <b>المخزون والنواقص</b><span>النواقص والتحويلات والرواكد والتنبيهات الذكية · يتحدث كل 3 ساعات</span></a>
- </div>
+ <form class="card" id="login" hidden autocomplete="on">
+  <h2>تسجيل الدخول</h2>
+  <div style="color:var(--mute);font-size:14px">باسم المستخدم وكلمة المرور التي أعطتك إياها الإدارة.</div>
+  <label for="un">اسم المستخدم</label>
+  <input type="text" id="un" dir="ltr" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="pw">كلمة المرور</label>
+  <input type="password" id="pw" dir="ltr" autocomplete="current-password">
+  <button class="btn" id="go" type="submit">دخول</button>
+  <div id="err" role="alert"></div>
+  <div class="alt"><a href="attendance.html">تسجيل الدوام للموظفين</a><button type="button" class="link" id="owner">دخول المدير العام (Google)</button></div>
+ </form>
+ <div class="msg" id="blocked" hidden><b>هذا الحساب موقوف أو لم يُفعَّل بعد.</b><div style="color:var(--mute);margin-top:6px">راجع الإدارة.</div></div>
+ <div class="grid" id="tiles" hidden></div>
 </div></main>
 <footer>صيدليات ايزي براند</footer>
-<script>{ let n = 0, t = 0; document.querySelector('header img').addEventListener('click', () => { const now = Date.now(); n = now - t < 1500 ? n + 1 : 1; t = now; if (n >= 5) location.href = 'admin.html'; }); }</script>
+<script type="module">
+import { getSession, userLogin, ownerLogin, logoutAll } from "./auth.js";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const IC = {
+  sales: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  inv: '<path d="M3 3v18h18M7 15l4-4 3 3 5-6"/>',
+  att: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  box: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6.2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 4.5a3.5 3.5 0 0 1 0 7M22 21c0-3-1.8-5.6-4.5-6.6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+};
+const tile = (href, ic, title, sub, cls = "", tag = "") => `<a class="tile ${cls}" href="${href}${window.EB_DEMO && !href.startsWith("#") ? "?demo=1" : ""}"><div class="ic"><svg viewBox="0 0 24 24">${IC[ic]}</svg></div><b>${title}</b><span>${sub}</span>${tag ? `<i class="tag">${tag}</i>` : ""}</a>`;
+
+function showLogin() {
+  $("hsub").textContent = "سجّل الدخول للمتابعة";
+  $("login").hidden = false; $("tiles").hidden = true; $("who").hidden = true; $("blocked").hidden = true;
+  setTimeout(() => $("un").focus(), 50);
+}
+function showHome(s) {
+  $("login").hidden = true; $("who").hidden = false; $("wname").textContent = s.name || "";
+  if (s.kind === "blocked") { $("blocked").hidden = false; $("hsub").textContent = ""; return; }
+  $("hsub").textContent = s.owner ? "كل الصلاحيات" : s.kind === "branch" ? "واجهة الفرع" : "واجهة المدير";
+  const t = [];
+  if (s.can("sales")) t.push(tile("sales.html", "sales", "داشبورد المبيعات", "المبيعات والليستة اليوم ومن أول الشهر · يتحدث كل نصف ساعة"));
+  if (s.can("inventory")) t.push(tile("inventory.html", "inv", "المخزون والنواقص", "النواقص والتحويلات والرواكد والتنبيهات الذكية · يتحدث كل 3 ساعات"));
+  if (s.can("attendance")) t.push(tile("attendance.html", "att", "تسجيل الدوام", "دخول وخروج بالموقع"));
+  if (["po_rfq", "po_match", "po_award", "payables"].some(m => s.can(m))) t.push(tile("#", "cart", "المشتريات والمستحقات", "الطلبيات وعروض الأسعار والمقارنة والسداد", "soon", "قريباً"));
+  if (s.owner) {
+    t.push(tile("users.html", "users", "المستخدمون والصلاحيات", "إضافة الفروع والمديرين وتحديد ما يراه كل واحد", "own"));
+    t.push(tile("admin.html", "gear", "إعدادات الدوام", "الفروع ومواقعها والموظفون وأرقامهم السرية", "own"));
+  }
+  $("tiles").innerHTML = t.length ? t.join("") : '<div class="msg" style="grid-column:1/-1">لا توجد شاشات مفتوحة لهذا الحساب بعد. راجع الإدارة.</div>';
+  $("tiles").hidden = false;
+}
+async function boot() { const s = await getSession(); s ? showHome(s) : showLogin(); }
+
+$("login").addEventListener("submit", async e => {
+  e.preventDefault(); $("err").textContent = ""; $("go").disabled = true; $("go").textContent = "جارٍ الدخول…";
+  try { await userLogin($("un").value, $("pw").value); $("pw").value = ""; await boot(); }
+  catch (x) { $("err").textContent = x.message; }
+  $("go").disabled = false; $("go").textContent = "دخول";
+});
+$("owner").addEventListener("click", async () => { $("err").textContent = ""; try { await ownerLogin(); await boot(); } catch (x) { $("err").textContent = x.message; } });
+$("out").addEventListener("click", async () => { await logoutAll(); showLogin(); });
+boot();
+</script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!re) { re = true; location.reload(); } }); }</script>
 </body>
 </html>

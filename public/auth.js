@@ -1,0 +1,93 @@
+// Users, sessions and permissions for the whole app.
+// - The owner signs in with Google (ADMIN_EMAIL) and can do everything.
+// - Branches and managers sign in with a username + password the owner creates in users.html.
+//   username -> logins/{username} -> Firebase Auth email; profile + permissions in users/{uid};
+//   the data passwords this user may use (to decrypt sales/inventory) in keys/{uid}.
+// Firestore rules enforce all of this on the server; hiding tiles is only the visible part.
+import { auth, db, fs, ADMIN_EMAIL, adminLogin, adminRedirectResult } from "./common.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+// screens and the actions each one has (v = see, e = edit, a = approve)
+export const MODS = [
+  { id: "sales", name: "المبيعات والتارجت", acts: ["v"], page: "sales.html" },
+  { id: "inventory", name: "المخزون والنواقص والرواكد", acts: ["v"], page: "inventory.html" },
+  { id: "transfers", name: "التحويلات بين الفروع", acts: ["v", "e", "a"] },
+  { id: "po_rfq", name: "المشتريات: الطلبية وطلب العروض", acts: ["v", "e", "a"], soon: true },
+  { id: "po_match", name: "المشتريات: مطابقة الأسماء", acts: ["v", "e"], soon: true },
+  { id: "po_award", name: "المشتريات: المقارنة والترسية وأوامر الشراء", acts: ["v", "e", "a"], soon: true },
+  { id: "payables", name: "المستحقات والسداد", acts: ["v", "e"], soon: true },
+  { id: "attendance", name: "الدوام", acts: ["v"], page: "attendance.html" },
+];
+export const ACT_NAME = { v: "عرض", e: "تعديل", a: "اعتماد" };
+export const KEY_ALL = "الإدارة (كل الفروع)", KEY_NOCOST = "الإدارة بدون تكلفة";
+export const TEMPLATES = {
+  branch: { name: "فرع (نقطة بيع)", perm: { sales: { v: true }, inventory: { v: true }, transfers: { v: true }, attendance: { v: true } } },
+  po: { name: "مدير مشتريات", perm: { inventory: { v: true }, transfers: { v: true }, po_rfq: { v: true, e: true }, po_match: { v: true, e: true }, po_award: { v: true, e: true } } },
+  acc: { name: "محاسب", perm: { sales: { v: true }, payables: { v: true, e: true } } },
+};
+
+const waitUser = () => new Promise(r => { const off = onAuthStateChanged(auth, u => { off(); r(u); }); });
+export const isOwnerUser = u => !!u && u.email === ADMIN_EMAIL && u.emailVerified;
+
+// demo mode (?demo=1): invented users, no Firebase. demo = management, demo1..demo5 = branches
+const DEMO_BR = { demo1: "الزاهر", demo2: "جعرانة", demo3: "الشرايع", demo4: "العمرة", demo5: "بطحاء" };
+function demoSession() {
+  let n = null; try { n = sessionStorage.getItem("eb_demo_user"); } catch (e) {}
+  if (!n) return null;
+  if (n === "demo") return { kind: "owner", owner: true, name: "الإدارة (تجريبي)", keys: ["demo"], can: () => true };
+  return { kind: "branch", name: "فرع " + DEMO_BR[n] + " (تجريبي)", keys: [n], can: (m, a = "v") => !!(TEMPLATES.branch.perm[m] || {})[a] };
+}
+
+// the signed-in user, or null. kind: owner | branch | manager | blocked
+export async function getSession() {
+  if (window.EB_DEMO) return demoSession();
+  try { await adminRedirectResult(); } catch (e) {}
+  const u = await waitUser();
+  if (!u || u.isAnonymous) return null;
+  window.EB_TOKEN = () => u.getIdToken();
+  if (isOwnerUser(u)) {
+    let keys = [];
+    try { const s = await fs.getDoc(fs.doc(db, "secure", "scopes")); if (s.exists()) keys = [JSON.parse(s.data().v)[KEY_ALL]].filter(Boolean); } catch (e) {}
+    return { kind: "owner", owner: true, name: "المدير العام", user: u, keys, can: () => true };
+  }
+  let p = null;
+  try { const d = await fs.getDoc(fs.doc(db, "users", u.uid)); p = d.exists() ? d.data() : null; } catch (e) {}
+  if (!p || !p.active) return { kind: "blocked", name: p ? p.name : "", user: u, keys: [], can: () => false };
+  let keys = [];
+  try { const k = await fs.getDoc(fs.doc(db, "keys", u.uid)); keys = k.exists() ? (k.data().k || []) : []; } catch (e) {}
+  return { kind: p.kind, name: p.name, user: u, profile: p, keys, can: (m, a = "v") => !!((p.perm || {})[m] || {})[a] };
+}
+
+export async function userLogin(username, pw) {
+  const name = String(username || "").trim().toLowerCase();
+  if (!name || !pw) throw new Error("اكتب اسم المستخدم وكلمة المرور.");
+  if (window.EB_DEMO) {
+    if (pw !== "demo" || !(name === "demo" || DEMO_BR[name])) throw new Error("في النسخة التجريبية: اسم المستخدم demo أو demo1 إلى demo5، وكلمة المرور demo.");
+    try { sessionStorage.setItem("eb_demo_user", name); } catch (e) {}
+    return;
+  }
+  let l = null;
+  try { const d = await fs.getDoc(fs.doc(db, "logins", name)); l = d.exists() ? d.data() : null; } catch (e) { throw new Error("تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى."); }
+  if (!l || !l.email) throw new Error("اسم المستخدم أو كلمة المرور غير صحيحة.");
+  await setPersistence(auth, browserLocalPersistence);
+  try { await signInWithEmailAndPassword(auth, l.email, pw); }
+  catch (e) {
+    if (e.code === "auth/too-many-requests") throw new Error("محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.");
+    if (e.code === "auth/network-request-failed") throw new Error("مشكلة في الإنترنت، حاول مرة أخرى.");
+    throw new Error("اسم المستخدم أو كلمة المرور غير صحيحة.");
+  }
+  logAct("دخول");
+}
+export const ownerLogin = () => adminLogin();
+
+export async function logoutAll() {
+  try { sessionStorage.removeItem("eb_demo_user"); localStorage.removeItem("eb_dash"); localStorage.removeItem("eb_demo"); } catch (e) {}
+  if (!window.EB_DEMO) await signOut(auth);
+}
+
+// activity log (the owner reads it in users.html)
+export async function logAct(what) {
+  const u = auth.currentUser; if (window.EB_DEMO || !u || u.isAnonymous || isOwnerUser(u)) return;
+  try { await fs.addDoc(fs.collection(db, "activity"), { uid: u.uid, what: String(what).slice(0, 120), at: fs.serverTimestamp(), ua: navigator.userAgent.slice(0, 120) }); } catch (e) {}
+}
