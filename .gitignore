@@ -1,0 +1,5 @@
+.firebase/
+*.cred
+passwords.json
+*.cmd
+node_modules/

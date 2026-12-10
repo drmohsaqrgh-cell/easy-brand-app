@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // الإدارة: حساب Google الخاص بالمالك فقط
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'dr.moh.saqr.gh@gmail.com'
+             && request.auth.token.email_verified == true;
+    }
+    function signedIn() { return request.auth != null; }
+
+    // الفروع: يقرأها البرنامج، وتعدّلها الإدارة فقط
+    match /branches/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // الموظفون (الأسماء فقط): يقرأها البرنامج، وتعدّلها الإدارة فقط
+    match /staff/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // الأرقام السرية (مشفرة): لا يقرأها أحد إلا الإدارة
+    match /staffPins/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // تسجيلات الدوام: الموظف يضيف فقط (لا تعديل ولا حذف)، والإدارة تقرأ
+    match /punches/{id} {
+      allow read: if isAdmin();
+      allow update, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['staffId','name','type','at','branchId','branchName','lat','lng','acc','dist','uid','ph','ua'])
+        && request.resource.data.type in ['in','out']
+        && request.resource.data.at == request.time
+        && request.resource.data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/staff/$(request.resource.data.staffId)).data.active == true
+        && request.resource.data.ph == get(/databases/$(database)/documents/staffPins/$(request.resource.data.staffId)).data.pinHash
+        && request.resource.data.acc is number && request.resource.data.dist is number;
+    }
+
+    // داشبورد المبيعات: بيانات مشفّرة بكلمة مرور كل فرع، تُقرأ فقط بعد فكّها بكلمة المرور الصحيحة.
+    // يرفعها جهاز الإدارة كل نصف ساعة بحساب الرفع فقط.
+    match /dash/{id} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.email == 'uploader@easy-brand-pharmacy.app';
+    }
+
+    // الموقع يتحقق منه البرنامج قبل التسجيل، ويُحفظ مع كل تسجيل (المسافة والدقة) لتراجعه الإدارة.
+    // التحقق من أن الموقع داخل نطاق الفرع (غير مستخدم حالياً - احتياطي)
+    function withinBranch(d) {
+      let b = get(/databases/$(database)/documents/branches/$(d.branchId)).data;
+      let dy = (d.lat - b.lat) * 110574.0;
+      let dx = (d.lng - b.lng) * 103650.0;
+      return b.lat != null && d.acc is number && d.acc <= 150
+             && math.sqrt(dx * dx + dy * dy) <= b.radius + (d.acc < 50 ? d.acc : 50);
+    }
+  }
+}

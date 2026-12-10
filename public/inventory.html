@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/logo-v2.png"><link rel="apple-touch-icon" href="icons/icon-180.png?v=2"><meta name="theme-color" content="#1d3c8f">
+<title>المخزون والنواقص</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: the pharmacy back-office stock board: what to order, what to move, what is going stale.
+   COLOUR and TYPE: brand blue #1d3c8f, white ground, coral for "act now", amber for "watch"; IBM Plex Sans Arabic. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f6,#0c1513);--card:light-dark(#fff,#13211e);--ink:light-dark(#10231e,#e6efec);--mute:light-dark(#5b6f69,#93a8a1);--line:light-dark(#dfe8e5,#22352f);--g:#1d3c8f;--g2:light-dark(#dde5f5,#1b2a4a);--ok:#13865f;--warn:#c98a00;--bad:#e0533d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:auto}.band{padding:clamp(18px,3vw,36px) max(4vw,14px)}
+h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}.num{font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.mute{color:var(--mute)}.small{font-size:13px}
+#lock{min-height:100vh;display:grid;place-items:center;background:var(--g);padding:20px}
+.lk{background:var(--card);border-radius:18px;padding:32px 28px;width:min(400px,100%);box-shadow:0 20px 60px #0005}
+.lk img{width:56px;height:56px;border-radius:14px;margin-bottom:12px}.lk h1{font-size:26px;margin-bottom:6px}
+.lk input[type=password]{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:18px 0 12px;direction:ltr;text-align:center}
+.btn{width:100%;min-height:46px;border:0;border-radius:10px;background:var(--g);color:#fff;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:wait}
+.rem{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px;cursor:pointer}.home{display:inline-block;margin-top:12px;color:var(--g);font-size:14px}
+#err{color:var(--bad);min-height:24px;margin-top:10px;font-size:14px}
+input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:3px solid #1d3c8f66;outline-offset:2px}
+#app{display:none}
+header.band{background:var(--g);color:#fff;padding-bottom:20px}
+.top{display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.meta{font-size:14px;opacity:.85}
+.out{background:#ffffff22;border:0;color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px;text-decoration:none;display:inline-block}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tab{border:1.5px solid #ffffff55;background:none;color:#fff;border-radius:999px;padding:7px 15px;font:inherit;font-size:15px;cursor:pointer;min-height:42px}
+.tab[aria-pressed=true]{background:#fff;color:var(--g);font-weight:700;border-color:#fff}
+#title{font-size:clamp(24px,3.6vw,38px);margin:6px 0 4px}
+nav.sub{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.sub .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px max(4vw,14px)}
+nav.sub button{flex:none;border:0;background:none;font:inherit;font-size:15px;padding:8px 14px;border-radius:10px;cursor:pointer;color:var(--ink);min-height:42px}
+nav.sub button[aria-pressed=true]{background:var(--g);color:#fff;font-weight:700}
+nav.sub button i{font-style:normal;font-size:12px;background:var(--g2);color:var(--g);border-radius:999px;padding:0 7px;margin-inline-start:6px}
+nav.sub button[aria-pressed=true] i{background:#ffffff33;color:#fff}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.k b{display:block;font-size:clamp(20px,2.6vw,28px);line-height:1.2}.k span{font-size:13px;color:var(--mute)}.k small{display:block;font-size:12px;color:var(--mute)}
+.k.bad b{color:var(--bad)}.k.warn b{color:var(--warn)}.k.ok b{color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+.card h2{font-size:19px;margin-bottom:4px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.tools input,.tools select{font:inherit;font-size:15px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
+.tools input{flex:1 1 220px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 7px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500;position:sticky;top:0;background:var(--card)}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .nm{direction:ltr;unicode-bidi:isolate;display:block;font-weight:500}td .cd{font-size:12px;color:var(--mute)}
+.scroll{overflow-x:auto}
+.tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 9px;font-weight:700;white-space:nowrap}
+.t-سريع{background:#e3f5ec;color:#0c5a3f}.t-متوسط{background:#e6eefb;color:#1d3c8f}.t-بطيء{background:#eef1f0;color:#4b5d58}
+.t-راكد{background:#fdecea;color:#9b2c1e}.t-مهدد{background:#fff4e0;color:#8a5a00}.t-جديد{background:#e6f4f8;color:#0b5c74}.t-فائض{background:#f3e8fb;color:#6a2c91}.t-متروكة{background:#fff4e0;color:#8a5a00}.t-نشط{background:#e3f5ec;color:#0c5a3f}
+.al{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;background:var(--card)}
+.al h3{font-size:16px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.al h3 .nm{direction:ltr;unicode-bidi:isolate}
+.al .fx{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute);margin:4px 0 8px}
+.al ul{margin:0;padding-inline-start:20px;font-size:14px}.al li{margin:3px 0}
+.al li.k-exp,.al li.k-risk,.al li.k-urg{color:var(--bad)}.al li.k-ab{color:var(--warn)}
+details summary{cursor:pointer;color:var(--g);font-weight:500;margin-top:8px;font-size:14px;min-height:30px}
+.more{display:block;margin:12px auto 0;border:1.5px solid var(--line);background:var(--card);color:var(--g);border-radius:10px;padding:8px 18px;font:inherit;font-weight:700;cursor:pointer;min-height:42px}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+.tin{font-size:12px;color:var(--ok)}.tin b{font-weight:700}
+.note{font-size:13px;color:var(--mute);margin-top:6px}
+.adm{display:inline-block;font-size:12px;background:#f4c34a;color:#2b1d00;border-radius:999px;padding:1px 10px;margin-inline-start:8px;vertical-align:middle;font-weight:700}
+@media(max-width:640px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.xbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin:0 0 12px}
+.xbar button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:42px;display:inline-flex;gap:6px;align-items:center}
+.xbar button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.xbar .xl{color:#107c41}.xbar .pd{color:#b3261e}.xbar button:disabled{opacity:.6;cursor:wait}
+#phead{display:none}
+.rf svg{width:16px;height:16px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rf.spin svg{animation:rfs 1s linear infinite}@keyframes rfs{to{transform:rotate(360deg)}}
+#toast{position:fixed;inset-inline:0;bottom:calc(18px + env(safe-area-inset-bottom));margin:auto;width:max-content;max-width:92vw;background:#10231e;color:#fff;border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 8px 30px #0004;opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;z-index:50}
+#toast.on{opacity:1;transform:none}
+@media print{.rf,#toast,#sug{display:none!important}}
+#sug{position:fixed;z-index:40;background:var(--card);border:1.5px solid var(--line);border-radius:12px;box-shadow:0 12px 34px #0003;max-height:min(60vh,420px);overflow:auto;display:none;padding:4px}
+#sug.on{display:block}
+#sug div{padding:8px 12px;border-radius:8px;cursor:pointer;display:block;text-align:start}
+#sug div[aria-selected=true],#sug div:hover{background:var(--g2)}
+#sug b{display:block;direction:ltr;unicode-bidi:isolate;text-align:right;font-weight:500;font-size:14px}#sug small{display:block;color:var(--mute);font-size:12px}
+#sug mark{background:#f4c34a66;color:inherit;border-radius:3px}
+
+@media print{
+ @page{size:A4;margin:12mm}
+ :root{color-scheme:light}
+ body{background:#fff;font-size:11px}
+ #lock,header.band,nav.sub,.tools,.xbar,.more,.out,details summary{display:none!important}
+ #phead{display:block;border-bottom:2px solid #1d3c8f;padding-bottom:6px;margin-bottom:10px}
+ #phead h1{font-size:18px;color:#1d3c8f}
+ main.band{padding:0}.wrap{max-width:none}
+ .card{break-inside:auto;border:0;padding:0;margin-bottom:10px}.al,.k{break-inside:avoid;box-shadow:none;border-color:#ccc}tr{break-inside:avoid}
+ .card h2{font-size:14px}.note{font-size:10px}.tag{font-size:9px;padding:0 5px}td .cd{font-size:9px}
+ .kp{grid-template-columns:repeat(4,1fr)}
+ th{position:static}
+ table{font-size:9.5px}.small,td small{font-size:8.5px}.stack thead{display:table-header-group}.stack tr{display:table-row}.stack td{display:table-cell;padding:4px 5px;border-bottom:1px solid #ddd}.stack td::before{content:none}
+ details>*{display:block}
+}
+</style>
+</head>
+<body>
+<section id="lock">
+ <form class="lk" id="lf">
+  <img src="icons/logo-v2.png" alt="">
+  <h1>المخزون والنواقص</h1>
+  <div class="mute">أدخل كلمة مرور الفرع أو الإدارة (نفس كلمة مرور داشبورد المبيعات).</div>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="كلمة المرور" aria-label="كلمة المرور">
+  <button class="btn" id="go" type="submit">دخول</button>
+  <div id="err" role="alert"></div>
+  <label class="rem"><input type="checkbox" id="rem" checked> تذكّر كلمة المرور على هذا الجهاز</label>
+  <div class="mute small" style="margin-top:6px">آخر تحديث للبيانات: <span class="num" id="stamp">…</span></div>
+  <a class="home" href="./">← الرئيسية</a>
+ </form>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="sug" role="listbox" aria-label="اقتراحات"></div>
+<div id="app">
+ <header class="band"><div class="wrap">
+  <div class="top"><div class="meta" id="meta"></div><span><button class="out rf" id="rf" type="button" title="تحديث البيانات"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg> تحديث</button> <a class="out" href="./">الرئيسية</a> <button class="out" id="out">خروج</button></span></div>
+  <div class="tabs" id="btabs"></div>
+  <h1 id="title"></h1><div id="sub" style="opacity:.9"></div>
+ </div></header>
+ <nav class="sub" aria-label="الأقسام"><div class="wrap" id="stabs"></div></nav>
+ <main class="band"><div class="wrap"><div id="phead"></div><div id="body"></div></div></main>
+</div>
+<script>
+{
+const FS = 'https://firestore.googleapis.com/v1/projects/easy-brand-pharmacy/databases/(default)/documents/dash/';
+const KEY = 'AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fm = v => v == null ? '—' : Math.round(v).toLocaleString('en-US');
+const fq = v => v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString('en-US');
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let IDX = null, STAMP = '', PW = null, D = null, view = null, sec = 'sum', LIMIT = {}, Q = {q: '', cat: '', st: '', ty: '', kind: '', ob: '', dir: ''};
+
+async function getDoc(id) {
+  const r = await fetch(FS + id + '?key=' + KEY, {cache: 'no-store'});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return (await r.json()).fields || {};
+}
+async function loadIndex() {
+  const f = await getDoc('inv_index'); IDX = JSON.parse(f.vault.stringValue); STAMP = f.stamp ? f.stamp.stringValue : '';
+  $('stamp').textContent = STAMP;
+}
+async function unlock(pw) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  for (const e of IDX.entries) {
+    const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(e.s), iterations: IDX.iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+    try { await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(e.ci)}, key, b64(e.cc)); } catch (x) { continue; }
+    const parts = await Promise.all(e.parts.map(id => getDoc(id).then(f => f.part.stringValue)));
+    const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(e.i)}, key, b64(parts.join('')));
+    const txt = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(txt);
+  }
+  return null;
+}
+async function login(pw, typed) {
+  $('go').disabled = true; $('go').textContent = 'جارٍ التحقق والتحميل…'; $('err').textContent = '';
+  try { if (!IDX) await loadIndex(); } catch (e) { $('go').disabled = false; $('go').textContent = 'دخول'; $('err').textContent = 'تعذّر تحميل البيانات. تأكد من الاتصال بالإنترنت.'; return; }
+  let d = null; try { d = await unlock(pw); } catch (e) { $('err').textContent = 'تعذّر فك البيانات على هذا المتصفح. حدّث المتصفح وحاول مرة أخرى.'; }
+  $('go').disabled = false; $('go').textContent = 'دخول';
+  if (!d) { if (typed && !$('err').textContent) $('err').textContent = 'كلمة المرور غير صحيحة.'; return; }
+  PW = pw; try { $('rem').checked ? localStorage.setItem('eb_dash', pw) : 0; } catch (e) {}
+  D = d; $('pw').value = ''; $('lock').style.display = 'none'; $('app').style.display = 'block';
+  view = D.scope === 'all' ? 'all' : Object.keys(D.b)[0]; render();
+}
+$('lf').addEventListener('submit', e => { e.preventDefault(); const pw = $('pw').value.trim(); if (pw) login(pw, true); });
+$('out').addEventListener('click', () => { D = null; PW = null; try { localStorage.removeItem('eb_dash'); } catch (e) {} $('app').style.display = 'none'; $('lock').style.display = 'grid'; $('body').innerHTML = ''; });
+(async () => {
+  try { await loadIndex(); } catch (e) { $('stamp').textContent = 'لا توجد بيانات بعد'; }
+  let saved = null; try { saved = localStorage.getItem('eb_dash'); } catch (e) {}
+  if (saved && IDX) login(saved, false);
+})();
+let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 4000); };
+$('rf').addEventListener('click', async () => {
+  const b = $('rf'); if (b.classList.contains('spin')) return; b.classList.add('spin');
+  try {
+    const f = await getDoc('inv_index'), st = f.stamp ? f.stamp.stringValue : '';
+    if (st && st !== STAMP) { IDX = null; await loadIndex(); const d = await unlock(PW); if (d) { D = d; render(); toast('تم التحديث: بيانات المخزون حتى ' + D.data_time); } else toast('تعذّر فك البيانات الجديدة. اخرج وادخل مرة أخرى.'); }
+    else toast('البيانات محدّثة. آخر سحب من ICP: ' + D.data_time + ' (يتحدث المخزون كل 3 ساعات)');
+  } catch (e) { toast('تعذّر التحديث. تأكد من الاتصال بالإنترنت.'); }
+  b.classList.remove('spin');
+});
+setInterval(async () => { if (!PW || document.hidden) return; try { const f = await getDoc('inv_index'); if ((f.stamp && f.stamp.stringValue) !== STAMP) { IDX = null; await loadIndex(); const d = await unlock(PW); if (d) { D = d; render(); } } } catch (e) {} }, 10 * 60 * 1000);
+
+// ---------- helpers ----------
+const it = i => D.items[i];                      // [code, name, category]
+const tag = s => `<span class="tag t-${esc(String(s).split(' ')[0].replace('تشغيلة', 'متروكة'))}">${esc(s)}</span>`;
+const itemCell = i => `<span class="nm">${esc(it(i)[1])}</span><span class="cd">${esc(it(i)[0])} · ${esc(it(i)[2])}</span>`;
+const admin = () => D.scope === 'all';
+const money = (p, c) => `<span class="num">${fm(p)}</span>${admin() && c != null ? `<small class="mute"> · تكلفة <span class="num">${fm(c)}</span></small>` : ''}`;
+const nrm = t => String(t).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ');
+const match = i => { const x = it(i), w = nrm(Q.q).trim().split(' ').filter(Boolean), h = nrm(x[1]) + ' ' + x[0]; return w.every(t => h.includes(t)) && (!Q.cat || x[2] === Q.cat); };
+const bks = () => view === 'all' ? Object.keys(D.b) : [view];
+const cats = () => [...new Set(D.items.map(x => x[2]))].sort();
+function more(key, total) { const n = LIMIT[key] || 100; return total > n ? `<button class="more" data-more="${key}">عرض المزيد (${fm(total - n)} متبقٍ)</button>` : ''; }
+const lim = (key, arr) => arr.slice(0, LIMIT[key] || 100);
+function tools(opts = {}) {
+  return `<div class="tools"><input type="search" id="q" placeholder="ابحث باسم الصنف أو الكود" value="${esc(Q.q)}" aria-label="بحث">
+   <select id="cat" aria-label="التصنيف"><option value="">كل التصنيفات</option>${cats().map(c => `<option ${c === Q.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+   ${opts.st ? `<select id="st" aria-label="الحالة"><option value="">كل الحالات</option>${opts.st.map(c => `<option ${c === Q.st ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+   ${opts.ty ? `<select id="ty" aria-label="نوع المورد"><option value="">كل أنواع الموردين</option>${opts.ty.map(c => `<option ${c === Q.ty ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+   ${opts.ob ? `<select id="ob" aria-label="${opts.obl}"><option value="">${opts.obl}: كل الفروع</option>${opts.ob.map(c => `<option ${c === Q.ob ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+   ${opts.dir ? `<select id="dir" aria-label="إلى فرع"><option value="">إلى فرع: كل الفروع</option>${opts.dir.map(c => `<option ${c === Q.dir ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+   ${opts.kind ? `<select id="kind" aria-label="نوع التنبيه"><option value="">كل التنبيهات</option>${opts.kind.map(([k, l]) => `<option value="${k}" ${k === Q.kind ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
+}
+const KINDS = [['exp', 'منتهية على الرصيد'], ['risk', 'لن تُباع قبل انتهائها'], ['aband', 'تشغيلة متروكة'], ['rebuy', 'شراء رغم الركود'], ['elsewhere', 'يُباع في فرع آخر'], ['returgent', 'إرجاع عاجل'], ['ret', 'قابل للإرجاع']];
+
+// ---------- search suggestions (drop-down list while typing) ----------
+let SUGI = -1;
+function hideSug() { $('sug').classList.remove('on'); SUGI = -1; }
+function suggest() {
+  const q = $('q'), box = $('sug'); if (!q || document.activeElement !== q || !D) return hideSug();
+  const w = nrm(Q.q).trim().split(' ').filter(Boolean); if (!w.length || w.join('').length < 2) return hideSug();
+  const tot = new Map(D.stock.map(r => [r[0], r[1].reduce((a, x) => a + x, 0)]));
+  const cand = [];
+  for (let i = 0; i < D.items.length; i++) {
+    const x = D.items[i]; if (Q.cat && x[2] !== Q.cat) continue;
+    const h = nrm(x[1]) + ' ' + x[0]; if (!w.every(k => h.includes(k))) continue;
+    cand.push([i, (nrm(x[1]).startsWith(w[0]) || String(x[0]).startsWith(w[0]) ? 0 : 1), -(tot.get(i) || 0)]);
+  }
+  cand.sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  const top = cand.slice(0, 10); if (!top.length) return hideSug();
+  const hl = t => { let h = esc(t); for (const k of w) { const j = nrm(t).indexOf(k); if (j >= 0 && /^[\x20-\x7e]+$/.test(t)) { h = esc(t.slice(0, j)) + '<mark>' + esc(t.slice(j, j + k.length)) + '</mark>' + esc(t.slice(j + k.length)); break; } } return h; };
+  box.innerHTML = top.map(([i], j) => `<div role="option" data-i="${i}" aria-selected="false"><b>${hl(D.items[i][1])}</b><small>${esc(D.items[i][0])} · ${esc(D.items[i][2])}${tot.has(i) ? ' · رصيد الفروع ' + fq(tot.get(i)) : ''}</small></div>`).join('');
+  const r = q.getBoundingClientRect(); box.style.top = (r.bottom + 4) + 'px'; box.style.left = r.left + 'px'; box.style.width = r.width + 'px';
+  box.classList.add('on'); SUGI = -1;
+  box.querySelectorAll('div').forEach(d => d.onmousedown = e => { e.preventDefault(); pickSug(+d.dataset.i); });
+}
+function pickSug(i) { Q.q = D.items[i][1]; hideSug(); LIMIT = {}; render(); }
+addEventListener('scroll', () => { if ($('sug').classList.contains('on')) suggest(); }, {passive: true});
+addEventListener('resize', () => hideSug());
+
+// ---------- render ----------
+function render() {
+  const names = Object.keys(D.b);
+  $('meta').innerHTML = `بيانات <span class="num">${esc(D.data_time)}</span> · تحديث <span class="num">${esc(D.generated)}</span>`;
+  $('btabs').innerHTML = (admin() ? [['all', 'الشركة (كل الفروع)'], ...names.map(n => [n, n])] : names.map(n => [n, n]))
+    .map(([k, l]) => `<button class="tab" data-v="${esc(k)}" aria-pressed="${k === view}">${esc(l)}</button>`).join('');
+  $('btabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; LIMIT = {}; render(); });
+  $('title').textContent = view === 'all' ? 'مخزون الصيدليات: الشركة' : 'مخزون صيدلية ' + view;
+  $('sub').textContent = view === 'all' ? 'النواقص والتحويلات وطلبية المستودع والرواكد لكل الفروع' : 'ماذا ينقصك، وماذا تحوّل، وما الذي يحتاج انتباهك';
+  const S = bks().map(b => D.b[b]);
+  const cnt = f => S.reduce((a, x) => a + f(x), 0);
+  const secs = [['sum', 'الملخص'], ['stock', 'الأرصدة'], ['short', 'النواقص', cnt(x => x.short.length)], ['trans', 'التحويلات', view === 'all' ? cnt(x => x.tout.length) : cnt(x => x.tout.length + x.tin.length)],
+    ['alerts', 'التحليل الذكي', cnt(x => x.alerts.length)], ['stag', 'الرواكد والإرجاع', cnt(x => x.stag.length)]];
+  if (admin() && view === 'all') secs.push(['order', 'طلبية المستودع', D.order.length]);
+  if (!secs.some(s => s[0] === sec)) sec = 'sum';
+  $('stabs').innerHTML = secs.map(([k, l, n]) => `<button data-s="${k}" aria-pressed="${k === sec}">${l}${n != null ? `<i>${fm(n)}</i>` : ''}</button>`).join('');
+  $('stabs').querySelectorAll('button').forEach(b => b.onclick = () => { sec = b.dataset.s; LIMIT = {}; Q.st = ''; Q.kind = ''; Q.ty = ''; Q.ob = ''; Q.dir = ''; render(); window.scrollTo({top: $('stabs').offsetTop, behavior: 'smooth'}); });
+  $('body').innerHTML = xbar() + ({sum: rSum, stock: rStock, short: rShort, trans: rTrans, alerts: rAlerts, stag: rStag, order: rOrder}[sec])(S);
+  $('xl').onclick = () => exportXlsx(); $('pd').onclick = () => exportPdf();
+  const re = () => { LIMIT = {}; const el = document.activeElement && document.activeElement.id; const pos = el === 'q' ? $('q').selectionStart : null; render(); if (el && $(el)) { $(el).focus(); if (pos != null) $(el).setSelectionRange(pos, pos); } };
+  let t; if ($('q')) {
+    const q = $('q'); q.setAttribute('autocomplete', 'off'); q.setAttribute('role', 'combobox'); q.setAttribute('aria-controls', 'sug'); q.setAttribute('aria-autocomplete', 'list');
+    q.oninput = e => { Q.q = e.target.value; suggest(); clearTimeout(t); t = setTimeout(() => { re(); suggest(); }, 350); };
+    q.onfocus = () => suggest();
+    q.onblur = () => setTimeout(() => { if (document.activeElement !== $('q')) hideSug(); }, 150);
+    q.onkeydown = e => {
+      const box = $('sug'), it_ = [...box.children];
+      if (!box.classList.contains('on') || !it_.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); SUGI = (SUGI + (e.key === 'ArrowDown' ? 1 : -1) + it_.length) % it_.length; it_.forEach((x, j) => x.setAttribute('aria-selected', j === SUGI)); it_[SUGI].scrollIntoView({block: 'nearest'}); }
+      else if (e.key === 'Enter' && SUGI >= 0) { e.preventDefault(); pickSug(+it_[SUGI].dataset.i); }
+      else if (e.key === 'Escape') hideSug();
+    };
+  }
+  for (const k of ['cat', 'st', 'ty', 'kind', 'ob', 'dir']) if ($(k)) $(k).onchange = e => { Q[k] = e.target.value; re(); };
+  $('body').querySelectorAll('[data-more]').forEach(b => b.onclick = () => { LIMIT[b.dataset.more] = (LIMIT[b.dataset.more] || 100) + 200; render(); });
+  $('body').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { sec = b.dataset.go; if (b.dataset.kind) Q.kind = b.dataset.kind; if (b.dataset.st) Q.st = b.dataset.st; render(); });
+}
+
+function rSum(S) {
+  const a = f => S.reduce((x, s) => x + (f(s) || 0), 0), ad = admin();
+  const k = (v, l, cls, sm, go) => `<div class="k ${cls || ''}" ${go ? `role="button" tabindex="0" style="cursor:pointer" ${go}` : ''}><b class="num">${v}</b><span>${l}</span>${sm ? `<small>${sm}</small>` : ''}</div>`;
+  const st = n => ({p: a(s => s.sum[n].p), c: ad ? a(s => s.sum[n].c) : null, n: a(s => s.sum[n].n)});
+  const stag = st('stag'), risk = st('risk'), exc = st('excess'), ab = st('aband');
+  const al = n => a(s => s.sum.alerts[n]);
+  let h = `<div class="kp">
+   ${k(fm(a(s => s.sum.below)), 'صنف تحت الحد الأدنى', 'bad', 'يحتاج طلبًا أو تحويلًا', 'data-go="short"')}
+   ${k(fm(a(s => s.sum.ord_p)), 'طلب من المستودع (سعر الجمهور)', '', ad ? 'بالتكلفة ' + fm(a(s => s.sum.ord_c)) : fm(a(s => s.sum.ord_n)) + ' سطر', 'data-go="short"')}
+   ${view === 'all' ? k(fm(a(s => s.sum.tout_n)), 'سطر تحويل بين الصيدليات', '', 'بقيمة ' + fm(a(s => s.sum.tout_p)) + ' بسعر الجمهور', 'data-go="trans"')
+     : k(fm(a(s => s.sum.tin_n)) + ' / ' + fm(a(s => s.sum.tout_n)), 'تحويل وارد / صادر (سطر)', '', 'بقيمة ' + fm(a(s => s.sum.tin_p)) + ' / ' + fm(a(s => s.sum.tout_p)), 'data-go="trans"')}
+   ${k(fm(stag.p), 'راكد بعد التحويل (سعر الجمهور)', 'bad', (ad ? 'بالتكلفة ' + fm(stag.c) + ' · ' : '') + fm(stag.n) + ' تشغيلة', 'data-go="stag" data-st="راكد"')}
+   ${k(fm(risk.p), 'مهدد بالركود', 'warn', (ad ? 'بالتكلفة ' + fm(risk.c) + ' · ' : '') + fm(risk.n) + ' تشغيلة', 'data-go="stag" data-st="مهدد بالركود"')}
+   ${k(fm(exc.p), 'فائض عن الحركة', '', (ad ? 'بالتكلفة ' + fm(exc.c) + ' · ' : '') + 'فوق الحد الأعلى', 'data-go="stag" data-st="فائض عن الحركة"')}
+   ${k(fm(ab.p), 'تشغيلات متروكة (تنبيه)', 'warn', 'الصنف يُباع لكن من تشغيلة أحدث', 'data-go="alerts" data-kind="aband"')}
+   ${k(fm(a(s => s.sum.stock_p)), 'قيمة المخزون (سعر الجمهور)', '', ad ? 'بالتكلفة ' + fm(a(s => s.sum.stock_c)) : fm(a(s => s.sum.items)) + ' صنف', '')}
+  </div>
+  <div class="card"><h2>التحليل الذكي: ما يحتاج انتباهك</h2><div class="note">اضغط على أي سطر لعرض الأصناف.</div>
+  <table class="stack"><thead><tr><th>التنبيه</th><th class="n">أصناف</th><th>ماذا تفعل</th></tr></thead><tbody>
+  ${[['exp', 'منتهية الصلاحية على الرصيد', 'اسحبها من الرف، وأرجعها أو أتلفها'], ['risk', 'لن تُباع قبل انتهائها بمعدل البيع الحالي', 'حوّلها للفرع الأعلى بيعًا أو أرجعها مبكرًا'],
+     ['returgent', 'إرجاع عاجل (أقل من 180 يومًا على الانتهاء)', 'أرجعها للشركة الآن قبل فوات المدة'], ['aband', 'تشغيلة متروكة والصنف يُباع (ليست راكدًا)', 'رتّب الرف وبِع الأقدم انتهاءً أولًا'],
+     ['rebuy', 'وصلت كمية جديدة رغم وجود تشغيلة راكدة', 'أوقف الطلب حتى تُصرف القديمة'], ['elsewhere', 'راكد هنا ويُباع في فرع آخر', 'حوّل بدل الإرجاع'], ['ret', 'قابل للإرجاع لشركة رئيسية أو تصريف', 'جهّز قائمة الإرجاع للشركة']]
+    .map(([kk, l, t]) => `<tr style="cursor:pointer" data-go="alerts" data-kind="${kk}"><td data-l="التنبيه"><b>${l}</b></td><td class="n" data-l="أصناف">${fm(al(kk))}</td><td data-l="ماذا تفعل" class="mute">${t}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  if (view === 'all') {
+    h += `<div class="card"><h2>الفروع</h2><div class="scroll"><table class="stack"><thead><tr><th>الفرع</th><th class="n">تحت الحد الأدنى</th><th class="n">طلب المستودع</th><th class="n">تحويل وارد</th><th class="n">تحويل صادر</th><th class="n">راكد</th><th class="n">مهدد</th><th class="n">فائض</th><th class="n">متروكة</th></tr></thead><tbody>
+    ${Object.entries(D.b).map(([n, s]) => `<tr style="cursor:pointer" data-b="${esc(n)}"><td data-l="الفرع"><b>${esc(n)}</b></td><td class="n" data-l="تحت الحد الأدنى">${fm(s.sum.below)}</td><td class="n" data-l="طلب المستودع">${fm(s.sum.ord_p)}</td><td class="n" data-l="تحويل وارد">${fm(s.sum.tin_p)}</td><td class="n" data-l="تحويل صادر">${fm(s.sum.tout_p)}</td><td class="n" data-l="راكد">${fm(s.sum.stag.p)}</td><td class="n" data-l="مهدد">${fm(s.sum.risk.p)}</td><td class="n" data-l="فائض">${fm(s.sum.excess.p)}</td><td class="n" data-l="متروكة">${fm(s.sum.aband.p)}</td></tr>`).join('')}
+    </tbody></table></div><div class="note">القيم بسعر الجمهور. اضغط على فرع لفتحه.</div></div>`;
+    const C = D.company || [];
+    const ord = ['راكد', 'مهدد بالركود', 'فائض عن الحركة', 'تشغيلة متروكة'], tys = ['تحت التصريف', 'شركة رئيسية', 'مستودع', 'مورد غير معروف'];
+    h += `<div class="card"><h2>على مستوى الشركة بعد التحويلات <span class="adm">للإدارة</span></h2><div class="note">المورد محدد من رقم التشغيلة (فاتورة الشراء).</div><div class="scroll"><table class="stack"><thead><tr><th>الحالة</th>${tys.map(t => `<th class="n">${t}</th>`).join('')}<th class="n">الإجمالي</th></tr></thead><tbody>
+    ${ord.map(o => { const row = tys.map(t => C.find(c => c[0] === o && c[1] === t)); const tp = row.reduce((x, c) => x + (c ? c[4] : 0), 0), tc = row.reduce((x, c) => x + (c ? c[3] : 0), 0);
+      return `<tr><td data-l="الحالة">${tag(o)}</td>${row.map((c, j) => `<td class="n" data-l="${tys[j]}">${c ? `${fm(c[4])}<br><small class="mute">تكلفة ${fm(c[3])}</small>` : '—'}</td>`).join('')}<td class="n" data-l="الإجمالي"><b>${fm(tp)}</b><br><small class="mute">تكلفة ${fm(tc)}</small></td></tr>`; }).join('')}
+    </tbody></table></div><div class="note">بسعر الجمهور، وتحته التكلفة.</div></div>`;
+  }
+  h += `<div class="card"><h2>القواعد المعتمدة</h2><ul class="small" style="margin:6px 0 0;padding-inline-start:18px;line-height:1.9">
+   <li>الحركة حسب صافي بيع 90 يومًا (علبة): سريع 30 فأكثر، متوسط 9–29، بطيء 1–8.</li>
+   <li>الحد الأدنى: بيع 30 يومًا للسريع، 22.5 للمتوسط، 15 للبطيء (لا يقل عن علبة). الحد الأعلى: 60 / 45 / 30 يومًا.</li>
+   <li>التغطية: تحويل من الصيدليات الأخرى أولًا (الراكد ثم المهدد ثم الفائض، ولا يُحوَّل ما ينتهي خلال 60 يومًا)، والباقي من المستودع.</li>
+   <li>الراكد: صنف لا يُباع، ومضى على آخر بيع أو وصول للتشغيلة 180 يومًا فأكثر. المهدد بالركود: 31–179 يومًا. الجديد: 30 يومًا أو أقل.</li>
+   <li>الصنف الذي يُباع لا تُحسب تشغيلاته راكدة: التشغيلة القديمة التي لا يُباع منها تظهر كتنبيه «تشغيلة متروكة».</li>
+  </ul></div>`;
+  setTimeout(() => document.querySelectorAll('[data-b]').forEach(r => r.onclick = () => { view = r.dataset.b; render(); }), 0);
+  return h;
+}
+
+function rShort(S) {
+  let rows = [];
+  for (const b of bks()) for (const r of D.b[b].short) if (match(r[0])) rows.push([b, ...r]);
+  const all = view === 'all';
+  return tools() + `<div class="card"><h2>النواقص: أصناف تحت الحد الأدنى</h2><div class="note">الكمية المطلوبة تكمّل الرصيد حتى الحد الأعلى. تُغطّى أولًا بتحويل من صيدلية أخرى، والباقي من المستودع.</div>
+  ${rows.length ? `<div class="scroll"><table class="stack"><thead><tr>${all ? '<th>الفرع</th>' : ''}<th>الصنف</th><th>الحركة</th><th class="n">بيع شهري</th><th class="n">الرصيد</th><th class="n">في الطريق</th><th class="n">أدنى / أعلى</th><th class="n">المطلوب</th><th>من أين</th></tr></thead><tbody>
+  ${lim('short', rows).map(([b, i, cls, st, inc, mn, mx, need, mo, tin, ord]) => `<tr>${all ? `<td data-l="الفرع">${esc(b)}</td>` : ''}<td data-l="الصنف">${itemCell(i)}</td><td data-l="الحركة">${tag(cls)}</td><td class="n" data-l="بيع شهري">${fq(mo)}</td><td class="n" data-l="الرصيد">${fq(st)}</td><td class="n" data-l="في الطريق">${inc ? fq(inc) : ''}</td><td class="n" data-l="أدنى / أعلى">${mn} / ${mx}</td><td class="n" data-l="المطلوب"><b>${fm(need)}</b></td>
+   <td data-l="من أين">${tin.map(([f, q]) => `<div class="tin">تحويل من <b>${esc(f)}</b>: ${fm(q)}</div>`).join('')}${ord ? `<div class="small">من المستودع: <b>${fm(ord)}</b></div>` : ''}</td></tr>`).join('')}
+  </tbody></table></div>${more('short', rows.length)}` : '<div class="empty">لا توجد نواقص مطابقة.</div>'}</div>`;
+}
+
+// transfers, grouped by the other pharmacy, with a filter on it
+function transRows(side) {   // -> [this branch, other branch, item, qty, stock type, reason]
+  const rows = []; for (const b of bks()) for (const [o, i, q, src, why] of D.b[b][side]) if (match(i)) rows.push([b, o, i, q, src, why]);
+  return rows;
+}
+function rTrans(S) {
+  const all = view === 'all', others = D.branches.filter(b => b !== view);
+  const why = w => w === 'تغطية نقص' ? 'نقص عند المستلم' : 'تصريف بضاعة لا تُباع عند المرسل';
+  const group = (rows, key, title, label) => {
+    if (!rows.length) return '<div class="empty">لا يوجد.</div>';
+    const by = {}; for (const r of rows) (by[r[1]] ||= []).push(r);
+    return Object.entries(by).sort((x, y) => y[1].length - x[1].length).map(([o, rs]) => `<div class="card"><h2>${title(o)} <small class="mute">${fm(rs.length)} صنف · ${fm(rs.reduce((a, r) => a + r[3], 0))} علبة</small></h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>الصنف</th><th class="n">الكمية</th><th>البضاعة</th><th>السبب</th></tr></thead><tbody>
+      ${lim(key + o, rs).map(([b, , i, q, src, w]) => `<tr><td data-l="الصنف">${itemCell(i)}</td><td class="n" data-l="الكمية"><b>${fm(q)}</b></td><td data-l="البضاعة">${tag(src.replace('تصريف ', ''))}</td><td data-l="السبب" class="small">${why(w)}</td></tr>`).join('')}
+      </tbody></table></div>${more(key + o, rs.length)}</div>`).join('');
+  };
+  if (all) {
+    let rows = transRows('tout').filter(r => (!Q.ob || r[0] === Q.ob) && (!Q.dir || r[1] === Q.dir));
+    const by = {}; for (const r of rows) (by[r[0] + ' ← ' + r[1]] ||= []).push(r);
+    return tools({ob: D.branches, obl: 'من فرع', dir: D.branches}) + `<div class="note" style="margin:-6px 0 12px">كل التحويلات المقترحة بين الصيدليات، مجمّعة حسب الفرع المرسِل والمستلِم.</div>` +
+      (rows.length ? Object.entries(by).sort((x, y) => y[1].length - x[1].length).map(([k, rs]) => `<div class="card"><h2>من ${esc(rs[0][0])} إلى ${esc(rs[0][1])} <small class="mute">${fm(rs.length)} صنف · ${fm(rs.reduce((a, r) => a + r[3], 0))} علبة</small></h2>
+        <div class="scroll"><table class="stack"><thead><tr><th>الصنف</th><th class="n">الكمية</th><th>البضاعة</th><th>السبب</th></tr></thead><tbody>
+        ${lim('a' + k, rs).map(([, , i, q, src, w]) => `<tr><td data-l="الصنف">${itemCell(i)}</td><td class="n" data-l="الكمية"><b>${fm(q)}</b></td><td data-l="البضاعة">${tag(src.replace('تصريف ', ''))}</td><td data-l="السبب" class="small">${why(w)}</td></tr>`).join('')}
+        </tbody></table></div>${more('a' + k, rs.length)}</div>`).join('') : '<div class="empty">لا يوجد.</div>');
+  }
+  const tin = transRows('tin').filter(r => !Q.ob || r[1] === Q.ob), tout = transRows('tout').filter(r => !Q.ob || r[1] === Q.ob);
+  return tools({ob: others, obl: 'الفرع الآخر'}) +
+    `<h2 style="font-size:20px;margin:4px 0 4px">① اطلب تحويلًا من الفروع <small class="mute">(${fm(tin.length)} صنف)</small></h2><div class="note" style="margin:0 0 10px">أصناف تحتاجها صيدلية ${esc(view)}، والفرع المذكور عنده فائض منها. أرسل لكل فرع طلب التحويل الخاص به (زر Excel أو PDF يصدّر حسب الفرع المختار في الفلتر).</div>` +
+    group(tin, 'i', o => 'طلب تحويل من ' + esc(o)) +
+    `<h2 style="font-size:20px;margin:18px 0 4px">② أرسل تحويلًا إلى الفروع <small class="mute">(${fm(tout.length)} صنف)</small></h2><div class="note" style="margin:0 0 10px">أصناف عندك فائضة أو راكدة، وتحتاجها الفروع الأخرى.</div>` +
+    group(tout, 'o', o => 'تحويل إلى ' + esc(o));
+}
+
+// stock lookup: one item across all pharmacies
+function rStock() {
+  const BN = D.branches, q = Q.q.trim();
+  let rows = D.stock.filter(r => match(r[0]));
+  const tot = r => r[1].reduce((a, x) => a + x, 0);
+  rows.sort((x, y) => tot(y) - tot(x));
+  const me = view === 'all' ? -1 : BN.indexOf(view);
+  return tools() + `<div class="card"><h2>أرصدة الأصناف في كل الصيدليات</h2><div class="note">اكتب اسم الصنف أو الكود لترى رصيده في كل فرع، وإجمالي الشركة، والبيع الشهري. الرصيد بالعلبة.${me >= 0 ? ' عمود فرعك مظلل.' : ''}</div>
+  ${rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th>الصنف</th>${BN.map((b, j) => `<th class="n" ${j === me ? 'style="background:var(--g2)"' : ''}>${esc(b)}</th>`).join('')}<th class="n">إجمالي الفروع</th><th class="n">بيع شهري (الكل)</th></tr></thead><tbody>
+  ${lim('stk', rows).map(([i, st, mo, cl]) => `<tr><td data-l="الصنف">${itemCell(i)}</td>${st.map((x, j) => `<td class="n" data-l="${esc(BN[j])}" ${j === me ? 'style="background:var(--g2)"' : ''}><b>${x ? fq(x) : '0'}</b>${mo[j] ? `<br><small class="mute">يبيع ${fq(mo[j])}/شهر</small>` : ''}</td>`).join('')}<td class="n" data-l="إجمالي الفروع"><b>${fq(tot([, st]))}</b></td><td class="n" data-l="بيع شهري (الكل)">${fq(mo.reduce((a, x) => a + x, 0))}</td></tr>`).join('')}
+  </tbody></table></div>${more('stk', rows.length)}` : '<div class="empty">لا يوجد صنف مطابق.</div>'}</div>`;
+}
+
+function rAlerts(S) {
+  let rows = []; for (const b of bks()) for (const r of D.b[b].alerts) if (match(r[0]) && (!Q.kind || r[11].includes(Q.kind))) rows.push([b, ...r]);
+  rows.sort((x, y) => y[10] - x[10]);
+  const cls = n => /منتهية/.test(n) ? 'k-exp' : /لن تُباع/.test(n) ? 'k-risk' : /بسرعة/.test(n) ? 'k-urg' : /^تنبيه/.test(n) ? 'k-ab' : '';
+  return tools({kind: KINDS}) + `<div class="note" style="margin:-6px 0 12px">مرتبة حسب الأولوية: القيمة المعرّضة للخسارة. افتح «التشغيلات» لترى كل تشغيلة تحت الصنف.</div>
+  ${rows.length ? lim('al', rows).map(([b, i, cls_, q, vc, vp, mo, last, idle, risk, prio, notes, kinds, bl]) => `<div class="al">
+   <h3><span class="nm">${esc(it(i)[1])}</span>${tag(cls_)}${view === 'all' ? `<span class="tag" style="background:var(--g2);color:var(--g)">${esc(b)}</span>` : ''}</h3>
+   <div class="fx"><span>${esc(it(i)[0])} · ${esc(it(i)[2])}</span><span>الرصيد <b class="num">${fq(q)}</b> علبة</span><span>القيمة ${money(vp, vc)}</span><span>بيع شهري <b class="num">${fq(mo)}</b></span>${last ? `<span>آخر بيع <span class="num">${esc(last)}</span></span>` : ''}${idle != null ? `<span>ركود <b class="num">${idle}</b> يوم</span>` : ''}${risk > 0 ? `<span style="color:var(--bad)">معرّض للانتهاء <b class="num">${fq(risk)}</b></span>` : ''}</div>
+   <ul>${notes.map(n => `<li class="${cls(n)}">${esc(n)}</li>`).join('')}</ul>
+   <details><summary>التشغيلات (${bl.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>التشغيلة</th><th>الانتهاء</th><th>الحالة</th><th class="n">الكمية</th><th>آخر بيع</th><th>آخر وصول</th><th class="n">ركود</th><th>المورد</th><th class="n">معرّض للانتهاء</th></tr></thead><tbody>
+   ${bl.map(([no, exp, dx, st, qq, ls, li, id, sn, ty, rk]) => `<tr><td data-l="التشغيلة" class="num">${esc(no || 'بدون رقم')}</td><td data-l="الانتهاء"><span class="num">${esc(exp)}</span>${dx != null ? `<br><small class="${dx < 0 ? '' : 'mute'}" style="${dx < 0 ? 'color:var(--bad)' : ''}">${dx < 0 ? 'منتهي' : 'بعد ' + dx + ' يوم'}</small>` : ''}</td><td data-l="الحالة">${tag(st)}</td><td class="n" data-l="الكمية">${fq(qq)}</td><td data-l="آخر بيع" class="num">${esc(ls)}</td><td data-l="آخر وصول" class="num">${esc(li)}</td><td class="n" data-l="ركود">${id ?? ''}</td><td data-l="المورد" class="small">${esc(sn)}<br><span class="mute">${esc(ty)}</span></td><td class="n" data-l="معرّض للانتهاء">${rk > 0 ? fq(rk) : ''}</td></tr>`).join('')}
+   </tbody></table></div></details></div>`).join('') + more('al', rows.length) : '<div class="empty">لا توجد تنبيهات مطابقة.</div>'}`;
+}
+
+function rStag(S) {
+  let rows = []; for (const b of bks()) for (const r of D.b[b].stag) if (match(r[1]) && (!Q.st || r[0] === Q.st) && (!Q.ty || r[6] === Q.ty)) rows.push([b, ...r]);
+  const sp = rows.reduce((a, r) => a + r[11], 0), sc = rows.reduce((a, r) => a + (r[10] || 0), 0), all = view === 'all';
+  rows.sort((x, y) => y[11] - x[11]);
+  return tools({st: ['راكد', 'مهدد بالركود', 'فائض عن الحركة', 'تشغيلة متروكة'], ty: ['تحت التصريف', 'شركة رئيسية', 'مستودع', 'مورد غير معروف']}) +
+  `<div class="card"><h2>الرواكد والإرجاع بالتشغيلة</h2><div class="note">بعد التحويلات المقترحة. المورد من فاتورة شراء التشغيلة. الإجمالي المعروض: <b class="num">${fm(sp)}</b> بسعر الجمهور${admin() ? ` · تكلفة <b class="num">${fm(sc)}</b>` : ''}، ${fm(rows.length)} سطر. فلتر «شركة رئيسية» أو «تحت التصريف» يعطيك قائمة الإرجاع للشركة.</div>
+  ${rows.length ? `<div class="scroll"><table class="stack"><thead><tr>${all ? '<th>الفرع</th>' : ''}<th>الحالة</th><th>الصنف</th><th>التشغيلة</th><th>الانتهاء</th><th class="n">الكمية</th><th class="n">القيمة</th><th>المورد</th><th class="n">ركود</th></tr></thead><tbody>
+  ${lim('stag', rows).map(([b, st, i, no, exp, dx, sn, ty, src, q, vc, vp, dead, buy, ls, idle]) => `<tr>${all ? `<td data-l="الفرع">${esc(b)}</td>` : ''}<td data-l="الحالة">${tag(st)}${dead ? '<br><small style="color:var(--bad)">لم يُبع في أي فرع</small>' : ''}</td><td data-l="الصنف">${itemCell(i)}</td><td data-l="التشغيلة" class="num">${esc(no || 'بدون رقم')}</td>
+   <td data-l="الانتهاء"><span class="num">${esc(exp)}</span>${dx != null ? `<br><small style="color:${dx < 0 ? 'var(--bad)' : dx <= 180 ? 'var(--warn)' : 'var(--mute)'}">${dx < 0 ? 'منتهي' : 'بعد ' + dx + ' يوم'}</small>` : ''}</td><td class="n" data-l="الكمية">${fq(q)}</td><td class="n" data-l="القيمة">${money(vp, vc)}</td>
+   <td data-l="المورد" class="small">${esc(sn)}<br><span class="mute">${esc(ty)}${src === 'تشغيلة مشتركة' ? ' · تشغيلة مشتركة' : ''}</span></td><td class="n" data-l="ركود">${idle ?? ''}</td></tr>`).join('')}
+  </tbody></table></div>${more('stag', rows.length)}` : '<div class="empty">لا يوجد.</div>'}</div>`;
+}
+
+// ---------- export: Excel and PDF (same filters as the screen; cost only for management) ----------
+const SEC_NAME = {sum: 'الملخص', stock: 'الأرصدة', short: 'النواقص', trans: 'التحويلات', alerts: 'التحليل الذكي', stag: 'الرواكد والإرجاع', order: 'طلبية المستودع'};
+const IC_XL = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13l4 5M13 13l-4 5"/></svg>';
+const IC_PD = '<svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>';
+function xbar() { return `<div class="xbar"><button class="xl" id="xl" type="button">${IC_XL} تنزيل Excel</button><button class="pd" id="pd" type="button">${IC_PD} PDF / طباعة</button></div>`; }
+const scopeName = () => view === 'all' ? 'الشركة' : view;
+const filtTxt = () => [Q.q && 'بحث: ' + Q.q, Q.ob && 'الفرع: ' + Q.ob, Q.dir && 'إلى: ' + Q.dir, Q.cat && 'التصنيف: ' + Q.cat, Q.st && 'الحالة: ' + Q.st, Q.ty && 'نوع المورد: ' + Q.ty, Q.kind && 'التنبيه: ' + (KINDS.find(k => k[0] === Q.kind) || [, ''])[1]].filter(Boolean).join(' · ');
+let XLSX_P = null;
+const loadXlsx = () => XLSX_P ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = () => ok(window.XLSX); sc.onerror = () => { XLSX_P = null; no(new Error('load')); }; document.head.appendChild(sc); });
+const I3 = i => [it(i)[0], it(i)[1], it(i)[2]];
+function sheetsFor() {
+  const ad = admin(), all = view === 'all', B = bks(), out = [];
+  const add = (name, head, rows) => out.push([name, head, rows]);
+  if (sec === 'sum') {
+    const head = ['الفرع', 'أصناف تحت الحد الأدنى', 'طلب المستودع (جمهور)', ...(ad ? ['طلب المستودع (تكلفة)'] : []), 'تحويل وارد (جمهور)', 'تحويل صادر (جمهور)', 'راكد (جمهور)', ...(ad ? ['راكد (تكلفة)'] : []), 'مهدد بالركود (جمهور)', ...(ad ? ['مهدد (تكلفة)'] : []), 'فائض عن الحركة (جمهور)', ...(ad ? ['فائض (تكلفة)'] : []), 'تشغيلات متروكة (جمهور)', 'قيمة المخزون (جمهور)', ...(ad ? ['قيمة المخزون (تكلفة)'] : []),
+      'منتهية على الرصيد', 'لن تُباع قبل انتهائها', 'إرجاع عاجل', 'تشغيلة متروكة', 'شراء رغم الركود', 'يُباع في فرع آخر', 'قابل للإرجاع'];
+    add('الملخص', head, B.map(b => { const s = D.b[b].sum, a = s.alerts; return [b, s.below, s.ord_p, ...(ad ? [s.ord_c] : []), s.tin_p, s.tout_p, s.stag.p, ...(ad ? [s.stag.c] : []), s.risk.p, ...(ad ? [s.risk.c] : []), s.excess.p, ...(ad ? [s.excess.c] : []), s.aband.p, s.stock_p, ...(ad ? [s.stock_c] : []),
+      a.exp, a.risk, a.returgent, a.aband, a.rebuy, a.elsewhere, a.ret]; }));
+    if (ad && all && D.company) add('الشركة بعد التحويلات', ['الحالة', 'نوع المورد', 'أسطر تشغيلات', 'القيمة بالتكلفة', 'القيمة بسعر الجمهور', 'منها لم يُبع في أي فرع (تكلفة)'], D.company);
+  } else if (sec === 'short') {
+    const rows = []; for (const b of B) for (const [i, cls, st, inc, mn, mx, need, mo, tin, ord] of D.b[b].short) if (match(i))
+      rows.push([b, ...I3(i), cls, mo, st, inc, mn, mx, need, tin.map(([f, q]) => f + ': ' + q).join('، '), ord]);
+    add('النواقص', ['الفرع', 'كود الصنف', 'الصنف', 'التصنيف', 'الحركة', 'بيع شهري (علبة)', 'الرصيد', 'في الطريق', 'الحد الأدنى', 'الحد الأعلى', 'الكمية المطلوبة', 'تحويل من الفروع', 'من المستودع'], rows);
+  } else if (sec === 'trans') {
+    const why = w => w === 'تغطية نقص' ? 'نقص عند المستلم' : 'تصريف بضاعة لا تُباع عند المرسل';
+    if (all) add('التحويلات', ['من فرع', 'إلى فرع', 'كود الصنف', 'الصنف', 'التصنيف', 'الكمية', 'البضاعة المحوّلة', 'السبب'],
+      transRows('tout').filter(r => (!Q.ob || r[0] === Q.ob) && (!Q.dir || r[1] === Q.dir)).sort((x, y) => (x[0] + x[1]).localeCompare(y[0] + y[1])).map(([b, o, i, q, src, w]) => [b, o, ...I3(i), q, src, why(w)]));
+    else {
+      add('اطلب من الفروع', ['من فرع', 'إلى فرع', 'كود الصنف', 'الصنف', 'التصنيف', 'الكمية', 'البضاعة المحوّلة', 'السبب'],
+        transRows('tin').filter(r => !Q.ob || r[1] === Q.ob).sort((x, y) => x[1].localeCompare(y[1])).map(([b, o, i, q, src, w]) => [o, b, ...I3(i), q, src, why(w)]));
+      add('أرسل إلى الفروع', ['من فرع', 'إلى فرع', 'كود الصنف', 'الصنف', 'التصنيف', 'الكمية', 'البضاعة المحوّلة', 'السبب'],
+        transRows('tout').filter(r => !Q.ob || r[1] === Q.ob).sort((x, y) => x[1].localeCompare(y[1])).map(([b, o, i, q, src, w]) => [b, o, ...I3(i), q, src, why(w)]));
+    }
+  } else if (sec === 'stock') {
+    const BN = D.branches;
+    add('الأرصدة', ['كود الصنف', 'الصنف', 'التصنيف', ...BN.map(b => 'رصيد ' + b), 'إجمالي الفروع', ...BN.map(b => 'بيع شهري ' + b), 'بيع شهري (الكل)'],
+      D.stock.filter(r => match(r[0])).map(([i, st, mo]) => [...I3(i), ...st, st.reduce((a, x) => a + x, 0), ...mo, mo.reduce((a, x) => a + x, 0)]));
+  } else if (sec === 'alerts') {
+    const head = ['المستوى', 'الفرع', 'كود الصنف', 'الصنف', 'التصنيف', 'الحالة', 'رقم التشغيلة', 'تاريخ الانتهاء', 'أيام حتى الانتهاء', 'الكمية (علبة)', 'القيمة (جمهور)', ...(ad ? ['القيمة (تكلفة)'] : []), 'بيع شهري', 'آخر بيع', 'آخر وصول', 'فترة الركود (يوم)', 'المورد', 'نوع المورد', 'معرّض للانتهاء', 'التحليل والتوصية'];
+    const rows = [], list = []; for (const b of B) for (const r of D.b[b].alerts) if (match(r[0]) && (!Q.kind || r[11].includes(Q.kind))) list.push([b, ...r]);
+    list.sort((x, y) => y[10] - x[10]);
+    for (const [b, i, cls, q, vc, vp, mo, last, idle, risk, prio, notes, kinds, bl] of list) {
+      rows.push(['صنف', b, ...I3(i), cls, '', '', '', q, vp, ...(ad ? [vc] : []), mo, last, '', idle ?? '', '', '', risk, notes.join(' | ')]);
+      for (const [no, exp, dx, st, qq, ls, li, id, sn, ty, rk] of bl) rows.push(['تشغيلة', b, ...I3(i), st, no || 'بدون رقم', exp, dx ?? '', qq, '', ...(ad ? [''] : []), '', ls, li, id ?? '', sn, ty, rk || '', '']);
+    }
+    add('التحليل الذكي', head, rows);
+  } else if (sec === 'stag') {
+    const head = ['الفرع', 'الحالة', 'كود الصنف', 'الصنف', 'التصنيف', 'رقم التشغيلة', 'تاريخ الانتهاء', 'أيام حتى الانتهاء', 'الكمية (علبة)', 'القيمة (جمهور)', ...(ad ? ['القيمة (تكلفة)'] : []), 'المورد', 'نوع المورد', 'مصدر تحديد المورد', 'لم يُبع في أي فرع', 'تاريخ شراء التشغيلة', 'آخر بيع', 'فترة الركود (يوم)'];
+    const rows = []; for (const b of B) for (const [st, i, no, exp, dx, sn, ty, src, q, vc, vp, dead, buy, ls, idle] of D.b[b].stag)
+      if (match(i) && (!Q.st || st === Q.st) && (!Q.ty || ty === Q.ty)) rows.push([b, st, ...I3(i), no || 'بدون رقم', exp, dx ?? '', q, vp, ...(ad ? [vc] : []), sn, ty, src, dead ? 'نعم' : 'لا', buy, ls, idle ?? '']);
+    rows.sort((x, y) => (x[ad ? 11 : 10] < y[ad ? 11 : 10] ? -1 : x[ad ? 11 : 10] > y[ad ? 11 : 10] ? 1 : 0) || y[9] - x[9]);
+    add('الرواكد والإرجاع', head, rows);
+  } else if (sec === 'order') {
+    const BN = D.branches, by = {};
+    for (const r of D.order) if (match(r[2])) (by[r[0]] ||= []).push([r[1], ...I3(r[2]).slice(0, 2), ...r[3].map(q => q || ''), r[4], r[5]]);
+    const CO = ['دواء', 'حليب', 'حفايض', 'مستلزمات', 'تجميل', 'شركات', 'عام'], co = c => CO.indexOf(c) < 0 ? 99 : CO.indexOf(c);
+    for (const [c, rows] of Object.entries(by).sort((x, y) => co(x[0]) - co(y[0]))) { rows.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)); add('طلب ' + c, ['المورد', 'كود الصنف', 'الصنف', ...BN, 'الإجمالي (علبة)', 'القيمة بالتكلفة'], rows); }
+  }
+  return out;
+}
+async function exportXlsx() {
+  const btn = $('xl'); btn.disabled = true; const old = btn.innerHTML; btn.textContent = 'جارٍ التجهيز…';
+  try {
+    const X = await loadXlsx(), wb = X.utils.book_new(); wb.Workbook = {Views: [{RTL: true}]};
+    const info = [['صيدليات ايزي براند: المخزون'], ['النطاق', scopeName()], ['القسم', SEC_NAME[sec]], ['بيانات حتى', D.data_time], ['تاريخ التصدير', new Date().toLocaleString('en-GB')], ['الفلاتر', filtTxt() || 'بدون'], ['القيم', admin() ? 'بسعر الجمهور وبالتكلفة' : 'بسعر الجمهور']];
+    const sh = sheetsFor(); if (!sh.length || !sh.some(s => s[2].length)) { alert('لا توجد بيانات مطابقة للتصدير.'); return; }
+    for (const [name, head, rows] of sh) {
+      const ws = X.utils.aoa_to_sheet([head, ...rows]);
+      ws['!cols'] = head.map((h, j) => ({wch: Math.min(60, Math.max(String(h).length + 2, ...rows.slice(0, 300).map(r => String(r[j] ?? '').length + 1)))}));
+      ws['!autofilter'] = {ref: X.utils.encode_range({s: {r: 0, c: 0}, e: {r: rows.length, c: head.length - 1}})};
+      ws['!views'] = [{RTL: true}];
+      X.utils.book_append_sheet(wb, ws, name.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31));
+    }
+    const wi = X.utils.aoa_to_sheet(info); wi['!cols'] = [{wch: 16}, {wch: 50}]; X.utils.book_append_sheet(wb, wi, 'معلومات');
+    X.writeFile(wb, `مخزون ${scopeName()} - ${SEC_NAME[sec]} - ${D.data_time.slice(0, 10)}.xlsx`);
+  } catch (e) { alert('تعذّر تجهيز ملف Excel. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.'); }
+  finally { btn.disabled = false; btn.innerHTML = old; }
+}
+function exportPdf() {
+  const n = sheetsFor().reduce((x, s) => x + s[2].length, 0);
+  if (n > 1500 && !confirm(`ستشمل الطباعة ${n.toLocaleString('en-US')} سطرًا وقد تأخذ وقتًا. للتقرير الأقصر استخدم البحث أو الفلاتر أولًا. هل تتابع؟`)) return;
+  const keep = LIMIT; LIMIT = new Proxy({}, {get: () => 1e9});
+  render();
+  $('phead').innerHTML = `<h1>صيدليات ايزي براند · ${esc(SEC_NAME[sec])} · ${esc(scopeName())}</h1><div class="small">بيانات حتى <span class="num">${esc(D.data_time)}</span> · طُبع <span class="num">${esc(new Date().toLocaleString('en-GB'))}</span>${filtTxt() ? ' · ' + esc(filtTxt()) : ''}${admin() ? '' : ' · القيم بسعر الجمهور'}</div>`;
+  document.querySelectorAll('#body details').forEach(d => d.open = true);
+  const done = () => { window.removeEventListener('afterprint', done); LIMIT = keep; $('phead').innerHTML = ''; render(); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 150);
+}
+
+function rOrder() {
+  const BN = D.branches;
+  let rows = D.order.filter(r => match(r[2]));
+  const byCat = {}; for (const r of rows) (byCat[r[0]] ||= []).push(r);
+  const CO = ['دواء', 'حليب', 'حفايض', 'مستلزمات', 'تجميل', 'شركات', 'عام'], co = c => CO.indexOf(c) < 0 ? 99 : CO.indexOf(c);
+  for (const rs of Object.values(byCat)) rs.sort((x, y) => (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0) || y[5] - x[5]);
+  return tools() + Object.entries(byCat).sort((x, y) => co(x[0]) - co(y[0])).map(([c, rs]) => `<div class="card"><h2>طلبية ${esc(c)} <small class="mute">${fm(rs.length)} صنف · تكلفة <span class="num">${fm(rs.reduce((a, r) => a + r[5], 0))}</span></small></h2>
+   <div class="scroll"><table class="stack"><thead><tr><th>المورد</th><th>الصنف</th>${BN.map(b => `<th class="n">${esc(b)}</th>`).join('')}<th class="n">الإجمالي</th><th class="n">التكلفة</th></tr></thead><tbody>
+   ${lim('o' + c, rs).map(([, sp, i, qs, t, v]) => `<tr><td data-l="المورد" class="small">${esc(sp)}</td><td data-l="الصنف">${itemCell(i)}</td>${qs.map((q, j) => `<td class="n" data-l="${esc(BN[j])}">${q || ''}</td>`).join('')}<td class="n" data-l="الإجمالي"><b>${fm(t)}</b></td><td class="n" data-l="التكلفة">${fm(v)}</td></tr>`).join('')}
+   </tbody></table></div>${more('o' + c, rs.length)}</div>`).join('') || '<div class="empty">لا توجد طلبية.</div>';
+}
+}
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>

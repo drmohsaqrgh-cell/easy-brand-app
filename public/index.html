@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>صيدليات ايزي براند</title>
+<meta name="theme-color" content="#1d3c8f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/logo-v2.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#1d3c8f;--bg:#f4f7f6;--card:#fff;--ink:#10231e;--mute:#5b6f69;--line:#dfe8e5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",Tahoma,sans-serif;min-height:100vh}
+header{background:var(--g);color:#fff;padding:calc(28px + env(safe-area-inset-top)) 20px 64px}
+.wrap{max-width:720px;margin:auto}
+header .brand{display:flex;align-items:center;gap:12px}
+header img{width:52px;height:52px;border-radius:13px;box-shadow:0 0 0 2px #ffffff55}
+h1{margin:0;font-size:26px}
+header p{margin:4px 0 0;opacity:.85}
+main{padding:0 16px 32px;margin-top:-40px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tile{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;text-decoration:none;color:inherit;min-height:150px;box-shadow:0 6px 20px #1d3c8f14}
+.tile:focus-visible{outline:3px solid #1d3c8f88;outline-offset:2px}
+.ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:#dde5f5}
+.ic svg{width:26px;height:26px;stroke:var(--g);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tile b{font-size:18px}
+.tile span{font-size:14px;color:var(--mute)}
+.soon{opacity:.6;pointer-events:none}
+.tag{align-self:flex-start;font-size:12px;background:#f4c34a;color:#2b1d00;border-radius:999px;padding:1px 10px;font-weight:700}
+footer{text-align:center;color:var(--mute);font-size:13px;padding:8px 16px 24px}
+@media(max-width:380px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="wrap brand"><img src="icons/logo-v2.png" alt=""><div><h1>صيدليات ايزي براند</h1><p>المبيعات · الدوام · المخزون</p></div></div></header>
+<main><div class="wrap">
+ <div class="grid">
+  <a class="tile" href="sales.html">
+   <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+   <b>داشبورد المبيعات</b><span>المبيعات والليستة اليوم ومن أول الشهر · يتحدث كل نصف ساعة</span></a>
+  <a class="tile" href="attendance.html">
+   <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+   <b>تسجيل الدوام</b><span>دخول وخروج بالموقع</span></a>
+  <a class="tile soon" href="expiry.html" aria-disabled="true">
+   <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/></svg></div>
+   <b>النير إكسباير والجرد</b><span>إدخال الكميات الفعلية</span><i class="tag">قريباً</i></a>
+  <a class="tile" href="inventory.html">
+   <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg></div>
+   <b>المخزون والنواقص</b><span>النواقص والتحويلات والرواكد والتنبيهات الذكية · يتحدث كل 3 ساعات</span></a>
+ </div>
+</div></main>
+<footer>صيدليات ايزي براند</footer>
+<script>{ let n = 0, t = 0; document.querySelector('header img').addEventListener('click', () => { const now = Date.now(); n = now - t < 1500 ? n + 1 : 1; t = now; if (n >= 5) location.href = 'admin.html'; }); }</script>
+<script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!re) { re = true; location.reload(); } }); }</script>
+</body>
+</html>

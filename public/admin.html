@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>الإدارة</title>
+<meta name="theme-color" content="#1d3c8f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/logo-v2.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top"><a href="./" aria-label="رجوع">→</a><h1>الإدارة · الدوامات</h1><span style="flex:1"></span><button id="out" class="sec" style="min-height:38px;font-size:14px;padding:0 12px;display:none">خروج</button></div>
+<div class="wrap">
+ <div class="card" id="login">
+  <h2>دخول الإدارة</h2>
+  <p class="mute">هذا القسم لحساب الإدارة فقط: dr.moh.saqr.gh@gmail.com</p>
+  <label for="apw">كلمة مرور الإدارة</label>
+  <input id="apw" type="password" autocomplete="current-password">
+  <button class="pri" id="elogin" style="width:100%;margin-top:12px">دخول</button>
+  <button class="sec" id="reset" style="width:100%;margin-top:10px">إنشاء أو نسيت كلمة المرور</button>
+  <p class="mute small" style="margin:16px 0 8px">أو من الكمبيوتر:</p>
+  <button class="sec" id="glogin" style="width:100%">الدخول بحساب Google</button>
+  <div class="msg" id="lmsg"></div>
+ </div>
+
+ <div id="panel" style="display:none">
+  <div class="tabs" id="tabs">
+   <button data-t="rep" aria-pressed="true">تقرير الساعات</button>
+   <button data-t="staff" aria-pressed="false">الموظفون</button>
+   <button data-t="br" aria-pressed="false">الفروع</button>
+  </div>
+
+  <section id="t-rep">
+   <div class="card">
+    <div class="row">
+     <div><label for="from">من</label><input type="date" id="from"></div>
+     <div><label for="to">إلى</label><input type="date" id="to"></div>
+     <div><button class="pri" id="run" style="width:100%">عرض التقرير</button></div>
+    </div>
+    <div class="msg" id="rmsg"></div>
+   </div>
+   <div id="rep"></div>
+  </section>
+
+  <section id="t-staff" style="display:none">
+   <div class="card">
+    <h2>إضافة موظف</h2>
+    <div class="row">
+     <div><label for="nname">الاسم</label><input id="nname"></div>
+     <div><label for="nrole">الوظيفة</label><select id="nrole"><option>صيدلي</option><option>مساعد صيدلي</option><option>كاشير</option><option>أخرى</option></select></div>
+     <div><label for="npin">رقم سري (4 أرقام)</label><input id="npin" class="pin" inputmode="numeric" maxlength="4"></div>
+    </div>
+    <button class="pri" id="add" style="width:100%;margin-top:14px">إضافة</button>
+    <div class="msg" id="smsg"></div>
+   </div>
+   <div class="card"><h2>القائمة</h2><div id="slist" class="scroll"></div>
+    <button class="sec" id="seedStaff" style="width:100%;margin-top:12px;display:none">إضافة الصيادلة الموجودين في تقارير المبيعات</button></div>
+  </section>
+
+  <div class="card" id="pwcard"><h2>كلمة مرور الإدارة للجوال</h2>
+   <p class="mute small">عيّن كلمة مرور لتدخل بها من الجوال دون الانتقال إلى Google.</p>
+   <div class="row"><div><input id="newpw" type="password" autocomplete="new-password" placeholder="6 أحرف أو أكثر"></div><div style="flex:0 0 auto"><button class="pri" id="setpw" style="padding:0 18px">حفظ</button></div></div>
+   <div class="msg" id="pmsg"></div></div>
+  <section id="t-br" style="display:none">
+   <div class="card"><h2>مواقع الفروع</h2>
+    <p class="mute small">لتحديد موقع فرع بدقة: قف داخل الصيدلية وافتح هذه الصفحة على الجوال واضغط "موقعي الآن".</p>
+    <div id="blist"></div>
+    <button class="sec" id="seedBr" style="width:100%;margin-top:12px;display:none">تهيئة الفروع الخمسة</button>
+    <div class="msg" id="bmsg"></div>
+   </div>
+  </section>
+ </div>
+</div>
+<script type="module">
+import { auth, db, fs, $, esc, adminLogin, adminRedirectResult, adminEmailLogin, adminResetEmail, adminSetPassword, currentAdmin, logout, pinHash, getPosition, fmtTime, fmtDate, ymd } from "./common.js";
+
+const SEED_BR = [
+  { id: "zaher", name: "الزاهر", lat: 21.447056, lng: 39.803833 },
+  { id: "jaaranah", name: "جعرانة", lat: 21.566833, lng: 39.952833 },
+  { id: "bathaa", name: "بطحاء", lat: 21.353833, lng: 39.822833 },
+  { id: "omra", name: "العمرة", lat: 21.513417, lng: 39.785417 },
+  { id: "sharaya", name: "الشرايع", lat: null, lng: null }];
+const SEED_STAFF = ["محمد صقر", "MOATAZ", "dr islam", "dr mohamed", "د عبدالله رضا", "د/ رامز", "ابراهيم", "د/ أحمد عبدالعظيم", "د عبدالجواد"];
+const msg = (id, t, k) => { const m = $(id); m.className = "msg " + k; m.textContent = t; };
+let staff = [], branches = [];
+
+$("glogin").onclick = async () => { msg("lmsg", "جارٍ فتح صفحة Google…", "info"); try { await adminLogin(); } catch (e) { msg("lmsg", e.message || "تعذّر الدخول", "err"); } };
+adminRedirectResult().catch(e => msg("lmsg", e.message, "err"));
+$("elogin").onclick = async () => { const pw = $("apw").value; if (!pw) return msg("lmsg", "اكتب كلمة المرور.", "err");
+  msg("lmsg", "جارٍ الدخول…", "info"); try { await adminEmailLogin(pw); $("apw").value = ""; } catch (e) { msg("lmsg", e.message, "err"); } };
+$("apw").onkeydown = e => { if (e.key === "Enter") $("elogin").click(); };
+$("reset").onclick = async () => { try { await adminResetEmail(); msg("lmsg", "أرسلنا رابطاً إلى بريد dr.moh.saqr.gh@gmail.com. افتحه واختر كلمة مرور جديدة، ثم ارجع وادخل بها. (إن لم تجده، افحص مجلد Spam)", "ok"); } catch (e) { msg("lmsg", "تعذّر الإرسال: " + (e.code || e.message), "err"); } };
+$("out").onclick = () => logout();
+currentAdmin(u => {
+  if (!u && auth.currentUser && !auth.currentUser.isAnonymous) msg("lmsg", `أنت داخل بحساب ${auth.currentUser.email}، وهو ليس حساب الإدارة.`, "err");
+  $("login").style.display = u ? "none" : ""; $("panel").style.display = u ? "" : "none"; $("out").style.display = u ? "" : "none";
+  if (u) { loadStaff(); loadBranches(); }
+});
+$("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
+  $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  ["rep", "staff", "br"].forEach(t => $("t-" + t).style.display = t === b.dataset.t ? "" : "none");
+});
+
+$("setpw").onclick = async () => { const pw = $("newpw").value; if (pw.length < 6) return msg("pmsg", "كلمة المرور 6 أحرف على الأقل.", "err");
+  try { await adminSetPassword(pw); $("newpw").value = ""; msg("pmsg", "تم. ادخل بها من الجوال.", "ok"); }
+  catch (e) { msg("pmsg", e.code === "auth/requires-recent-login" ? "اخرج وادخل مرة أخرى ثم أعد المحاولة." : "تعذّر الحفظ: " + (e.code || e.message), "err"); } };
+
+/* ---------- الموظفون ---------- */
+async function loadStaff() {
+  const s = await fs.getDocs(fs.collection(db, "staff"));
+  staff = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const pins = new Set((await fs.getDocs(fs.collection(db, "staffPins"))).docs.map(d => d.id));
+  $("seedStaff").style.display = staff.length ? "none" : "";
+  $("slist").innerHTML = staff.length ? `<table><thead><tr><th>الاسم</th><th>الوظيفة</th><th>الرقم السري</th><th>الحالة</th></tr></thead><tbody>${staff.map(x => `
+   <tr><td>${esc(x.name)}</td><td>${esc(x.role || "")}</td>
+   <td><div class="row" style="gap:6px"><input class="pin" data-pin="${esc(x.id)}" inputmode="numeric" maxlength="4" placeholder="${pins.has(x.id) ? "••••" : "غير محدد"}" style="min-height:40px;font-size:16px;letter-spacing:4px"><button class="sec" data-setpin="${esc(x.id)}" style="min-height:40px;font-size:14px;flex:0 0 auto;padding:0 10px">حفظ</button></div></td>
+   <td><button class="${x.active ? "sec" : "out"}" data-act="${esc(x.id)}" style="min-height:38px;font-size:14px;padding:0 10px">${x.active ? "فعّال" : "موقوف"}</button></td></tr>`).join("")}</tbody></table>` : `<p class="mute">لا يوجد موظفون بعد.</p>`;
+  $("slist").querySelectorAll("[data-setpin]").forEach(b => b.onclick = () => setPin(b.dataset.setpin, $("slist").querySelector(`[data-pin="${b.dataset.setpin}"]`).value.trim()));
+  $("slist").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const x = staff.find(s => s.id === b.dataset.act);
+    await fs.updateDoc(fs.doc(db, "staff", x.id), { active: !x.active }); loadStaff();
+  });
+}
+async function setPin(id, pin) {
+  if (!/^\d{4}$/.test(pin)) return msg("smsg", "الرقم السري يجب أن يكون 4 أرقام.", "err");
+  await fs.setDoc(fs.doc(db, "staffPins", id), { pinHash: await pinHash(id, pin) });
+  msg("smsg", "تم حفظ الرقم السري. أبلغ الموظف به.", "ok"); loadStaff();
+}
+$("add").onclick = async () => {
+  const name = $("nname").value.trim(), pin = $("npin").value.trim();
+  if (!name) return msg("smsg", "اكتب اسم الموظف.", "err");
+  if (pin && !/^\d{4}$/.test(pin)) return msg("smsg", "الرقم السري يجب أن يكون 4 أرقام.", "err");
+  const ref = fs.doc(fs.collection(db, "staff"));
+  await fs.setDoc(ref, { name, role: $("nrole").value, active: true, createdAt: fs.serverTimestamp() });
+  if (pin) await fs.setDoc(fs.doc(db, "staffPins", ref.id), { pinHash: await pinHash(ref.id, pin) });
+  $("nname").value = $("npin").value = ""; msg("smsg", `تمت إضافة ${name}.`, "ok"); loadStaff();
+};
+$("seedStaff").onclick = async () => {
+  const b = fs.writeBatch(db);
+  SEED_STAFF.forEach(n => b.set(fs.doc(fs.collection(db, "staff")), { name: n, role: "صيدلي", active: true, createdAt: fs.serverTimestamp() }));
+  await b.commit(); msg("smsg", "تمت إضافة الصيادلة. حدّد لكل واحد رقماً سرياً.", "ok"); loadStaff();
+};
+
+/* ---------- الفروع ---------- */
+async function loadBranches() {
+  const s = await fs.getDocs(fs.collection(db, "branches"));
+  branches = s.docs.map(d => ({ id: d.id, ...d.data() }));
+  $("seedBr").style.display = branches.length ? "none" : "";
+  $("blist").innerHTML = branches.map(b => `<div style="border-top:1px solid var(--line);padding:12px 0">
+   <b>${esc(b.name)}</b> ${typeof b.lat === "number" ? `<span class="tag ok">محدد</span>` : `<span class="tag bad">غير محدد</span>`}
+   <div class="row" style="margin-top:6px">
+    <div><label>خط العرض</label><input data-lat="${b.id}" value="${b.lat ?? ""}" inputmode="decimal" style="direction:ltr"></div>
+    <div><label>خط الطول</label><input data-lng="${b.id}" value="${b.lng ?? ""}" inputmode="decimal" style="direction:ltr"></div>
+    <div><label>النطاق (متر)</label><input data-rad="${b.id}" value="${b.radius ?? 100}" inputmode="numeric" style="direction:ltr"></div>
+   </div>
+   <div class="btns" style="margin-top:10px"><button class="sec" data-here="${b.id}">📍 موقعي الآن</button><button class="pri" data-save="${b.id}">حفظ</button></div></div>`).join("");
+  $("blist").querySelectorAll("[data-here]").forEach(x => x.onclick = async () => {
+    try { msg("bmsg", "جارٍ تحديد الموقع…", "info"); const p = await getPosition();
+      $("blist").querySelector(`[data-lat="${x.dataset.here}"]`).value = p.lat.toFixed(6);
+      $("blist").querySelector(`[data-lng="${x.dataset.here}"]`).value = p.lng.toFixed(6);
+      msg("bmsg", `تم أخذ موقعك (دقة ${Math.round(p.acc)} متر). اضغط حفظ.`, "ok"); } catch (e) { msg("bmsg", e.message, "err"); }
+  });
+  $("blist").querySelectorAll("[data-save]").forEach(x => x.onclick = async () => {
+    const id = x.dataset.save, q = a => $("blist").querySelector(`[data-${a}="${id}"]`).value.trim();
+    const lat = parseFloat(q("lat")), lng = parseFloat(q("lng")), radius = parseInt(q("rad")) || 100;
+    if (!(lat > 15 && lat < 33 && lng > 34 && lng < 56)) return msg("bmsg", "الإحداثيات غير صحيحة.", "err");
+    await fs.updateDoc(fs.doc(db, "branches", id), { lat, lng, radius }); msg("bmsg", "تم الحفظ.", "ok"); loadBranches();
+  });
+}
+$("seedBr").onclick = async () => {
+  const b = fs.writeBatch(db);
+  SEED_BR.forEach(x => b.set(fs.doc(db, "branches", x.id), { name: x.name, lat: x.lat, lng: x.lng, radius: 100 }));
+  await b.commit(); loadBranches();
+};
+
+/* ---------- تقرير الساعات ---------- */
+const now = new Date();
+$("from").value = ymd(new Date(now.getFullYear(), now.getMonth(), 1)); $("to").value = ymd(now);
+$("run").onclick = async () => {
+  const f = new Date($("from").value + "T00:00:00"), t = new Date($("to").value + "T00:00:00"); t.setDate(t.getDate() + 1);
+  msg("rmsg", "جارٍ التحميل…", "info");
+  const s = await fs.getDocs(fs.query(fs.collection(db, "punches"), fs.where("at", ">=", fs.Timestamp.fromDate(f)), fs.where("at", "<", fs.Timestamp.fromDate(t)), fs.orderBy("at")));
+  const P = s.docs.map(d => ({ ...d.data(), at: d.data().at.toDate() }));
+  $("rmsg").className = "msg";
+  const by = {};
+  P.forEach(p => (by[p.staffId] = by[p.staffId] || { name: p.name, list: [] }).list.push(p));
+  const rows = Object.values(by).map(e => {
+    const ses = [], issues = []; let open = null;
+    e.list.forEach(p => {
+      if (p.type === "in") { if (open) issues.push({ at: open.at, br: open.branchName, t: "دخول بدون خروج" }); open = p; }
+      else if (open && (p.at - open.at) <= 18 * 3600e3) { ses.push({ a: open, b: p, h: (p.at - open.at) / 3600e3 }); open = null; }
+      else { issues.push({ at: p.at, br: p.branchName, t: "خروج بدون دخول" }); open = null; }
+    });
+    if (open) issues.push({ at: open.at, br: open.branchName, t: (new Date() - open.at) < 18 * 3600e3 ? "على رأس العمل الآن" : "دخول بدون خروج" });
+    const hrs = ses.reduce((a, x) => a + x.h, 0), days = new Set(ses.map(x => ymd(x.a.at))).size, brs = {};
+    ses.forEach(x => brs[x.a.branchName] = (brs[x.a.branchName] || 0) + x.h);
+    return { ...e, ses, issues, hrs, days, brs };
+  }).sort((a, b) => b.hrs - a.hrs);
+  const h = v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, "0")}`;
+  $("rep").innerHTML = rows.length ? `<div class="card"><h2>ملخص الساعات</h2><div class="scroll"><table><thead><tr><th>الموظف</th><th>الساعات</th><th>أيام</th><th>الفروع</th><th>ملاحظات</th></tr></thead><tbody>${rows.map(r => `
+    <tr><td><b>${esc(r.name)}</b></td><td class="n">${h(r.hrs)}</td><td class="n">${r.days}</td>
+    <td class="small">${Object.entries(r.brs).map(([b, v]) => `${esc(b)}: ${h(v)}`).join("<br>")}</td>
+    <td>${r.issues.length ? `<span class="tag bad">${r.issues.length}</span>` : ""}</td></tr>`).join("")}</tbody></table></div></div>
+    ${rows.map(r => `<details class="card"><summary><b>${esc(r.name)}</b> · ${h(r.hrs)} ساعة</summary><div class="scroll" style="margin-top:10px"><table><thead><tr><th>اليوم</th><th>الفرع</th><th>دخول</th><th>خروج</th><th>المدة</th></tr></thead><tbody>
+      ${r.ses.map(x => `<tr><td>${fmtDate(x.a.at)}</td><td>${esc(x.a.branchName)}${Math.max(x.a.dist || 0, x.b.dist || 0) > 150 ? ` <span class="tag bad">بعيد ${Math.max(x.a.dist, x.b.dist)} م</span>` : ""}</td><td class="n">${fmtTime(x.a.at)}</td><td class="n">${fmtTime(x.b.at)}</td><td class="n">${h(x.h)}</td></tr>`).join("")}
+      ${r.issues.map(x => `<tr><td>${fmtDate(x.at)}</td><td>${esc(x.br)}</td><td colspan="3"><span class="tag bad">${esc(x.t)}</span> ${fmtTime(x.at)}</td></tr>`).join("")}
+    </tbody></table></div></details>`).join("")}` : `<div class="card mute">لا توجد تسجيلات في هذه الفترة.</div>`;
+};
+</script>
+</body>
+</html>

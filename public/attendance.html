@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تسجيل الدوام</title>
+<meta name="theme-color" content="#1d3c8f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/logo-v2.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top"><a href="./" aria-label="رجوع">→</a><h1>تسجيل الدوام</h1></div>
+<div class="wrap">
+ <div class="card">
+  <div id="clock" style="font-size:34px;font-weight:700;text-align:center;direction:ltr">--:--</div>
+  <div id="today" class="mute small" style="text-align:center"></div>
+  <label for="emp">اسم الموظف</label>
+  <select id="emp"><option value="">جارٍ التحميل…</option></select>
+  <label for="pin">الرقم السري (4 أرقام)</label>
+  <input id="pin" class="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+  <div class="btns">
+   <button class="in" id="bin">دخول الدوام</button>
+   <button class="out" id="bout">خروج من الدوام</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+ </div>
+ <p class="mute small">يستخدم البرنامج موقعك لحظة التسجيل فقط، للتأكد أنك داخل الصيدلية. لا يتم تتبع موقعك بعد ذلك.</p>
+</div>
+<script type="module">
+import { db, fs, $, esc, anonUser, pinHash, distM, getPosition, fmtTime } from "./common.js";
+let staff = [], branches = [], user = null;
+const show = (t, k) => { const m = $("msg"); m.className = "msg " + k; m.textContent = t; };
+const tick = () => { const d = new Date(); $("clock").textContent = fmtTime(d); $("today").textContent = d.toLocaleDateString("ar-SA-u-nu-latn-ca-gregory", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
+tick(); setInterval(tick, 15000);
+
+async function load() {
+  try {
+    user = await anonUser();
+    const [s, b] = await Promise.all([fs.getDocs(fs.collection(db, "staff")), fs.getDocs(fs.collection(db, "branches"))]);
+    staff = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.active).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+    branches = b.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => typeof x.lat === "number");
+    const last = localStorage.getItem("eb_emp") || "";
+    $("emp").innerHTML = `<option value="">اختر اسمك</option>` + staff.map(x => `<option value="${esc(x.id)}" ${x.id === last ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    if (!staff.length) show("لا توجد أسماء بعد. اطلب من الإدارة إضافة الموظفين.", "info");
+  } catch (e) { show("تعذّر الاتصال بالبرنامج. تأكد من الإنترنت ثم أعد فتح الصفحة.", "err"); }
+}
+
+async function punch(type) {
+  const sid = $("emp").value, pin = $("pin").value.trim();
+  if (!sid) return show("اختر اسمك أولاً.", "err");
+  if (!/^\d{4}$/.test(pin)) return show("اكتب الرقم السري المكوّن من 4 أرقام.", "err");
+  $("bin").disabled = $("bout").disabled = true;
+  show("جارٍ تحديد موقعك…", "info");
+  try {
+    // نأخذ أفضل قراءة من 3 محاولات لأن الـ GPS داخل المباني يتذبذب
+    let pos = await getPosition();
+    for (let i = 0; i < 2 && pos.acc > 40; i++) { show(`جارٍ تحسين دقة الموقع… (${Math.round(pos.acc)} م)`, "info"); const p2 = await getPosition().catch(() => pos); if (p2.acc < pos.acc) pos = p2; }
+    if (pos.acc > 150) throw new Error(`دقة الموقع ضعيفة (${Math.round(pos.acc)} متر). اقترب من باب أو نافذة الصيدلية، وتأكد أن الـ GPS مفعّل، ثم حاول مرة أخرى.`);
+    const near = branches.map(b => ({ ...b, d: distM(pos, b) })).sort((a, b) => a.d - b.d)[0];
+    if (!near) throw new Error("لم تُحدَّد مواقع الفروع بعد. اطلب من الإدارة تحديدها.");
+    if (near.d > near.radius + Math.min(pos.acc, 50)) throw new Error(`أنت خارج نطاق الفروع. أقرب فرع: ${near.name} على بعد ${Math.round(near.d)} متر (دقة الموقع ${Math.round(pos.acc)} م).`);
+    const s = staff.find(x => x.id === sid);
+    await fs.addDoc(fs.collection(db, "punches"), {
+      staffId: sid, name: s.name, type, at: fs.serverTimestamp(), branchId: near.id, branchName: near.name,
+      lat: pos.lat, lng: pos.lng, acc: Math.round(pos.acc), dist: Math.round(near.d), uid: user.uid,
+      ph: await pinHash(sid, pin), ua: navigator.userAgent.slice(0, 120) });
+    localStorage.setItem("eb_emp", sid);
+    $("pin").value = "";
+    show(`${type === "in" ? "✅ تم تسجيل الدخول" : "✅ تم تسجيل الخروج"} — ${s.name} — فرع ${near.name} — الساعة ${fmtTime(new Date())}`, "ok");
+  } catch (e) {
+    const t = String(e.message || e);
+    show(t.includes("permission") || t.includes("PERMISSION") ? "الرقم السري غير صحيح لهذا الاسم. تأكد من اختيار اسمك الصحيح ومن الرقم، أو اطلب من الإدارة إعادة تعيينه." : t, "err");
+  } finally { $("bin").disabled = $("bout").disabled = false; }
+}
+$("bin").onclick = () => punch("in");
+$("bout").onclick = () => punch("out");
+load();
+</script>
+</body>
+</html>
