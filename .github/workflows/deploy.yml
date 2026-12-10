@@ -5,7 +5,7 @@ name: Deploy app pages
 on:
   push:
     branches: [main]
-    paths: ['public/**', 'firebase.json']
+    paths: ['public/**', 'firebase.json', '.github/workflows/deploy.yml']
   workflow_dispatch:
 permissions:
   contents: read
