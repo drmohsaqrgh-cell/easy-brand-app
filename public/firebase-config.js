@@ -1,7 +1,7 @@
 // إعدادات مشروع Firebase (ليست سرية - الحماية في قواعد Firestore)
 export const firebaseConfig = {
   apiKey: "AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s",
-  authDomain: "easy-brand-pharmacy.firebaseapp.com",
+  authDomain: "easy-brand-pharmacy.web.app",
   projectId: "easy-brand-pharmacy",
   storageBucket: "easy-brand-pharmacy.firebasestorage.app",
   messagingSenderId: "1072122297281",
