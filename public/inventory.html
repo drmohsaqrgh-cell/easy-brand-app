@@ -95,6 +95,7 @@ details summary{cursor:pointer;color:var(--g);font-weight:500;margin-top:8px;fon
 .rqf input,.rqf select,.rqf textarea,.rq textarea,.rq input{display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
 .rq input[type=number]{width:9em}
 .rqls{margin-top:10px;display:grid;gap:10px}.rql{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}.rql.sur{border-color:var(--ok);background:light-dark(#f2fbf6,#10241c)}
+.rql .row{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.rql input[type=text]{display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
 .rqh{display:flex;gap:10px;align-items:flex-start}.rqh .no{flex:none;width:26px;height:26px;border-radius:50%;background:var(--g2);color:var(--g);display:grid;place-items:center;font-size:13px;font-weight:700}.rqh .grow{flex:1}.rqh .nm{display:block;direction:ltr;unicode-bidi:isolate;text-align:right;font-weight:700}.rqh .cd{display:block;font-size:12px;color:var(--mute)}
 .oktx{color:var(--ok);margin-top:6px}.rql .mute{margin-top:6px}
 .pick{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--g2)}.pick .nm{direction:ltr;unicode-bidi:isolate;font-weight:700}.pick .cd{font-size:12px;color:var(--mute);margin-inline-start:8px}
@@ -328,6 +329,7 @@ function render() {
   if ($('rq_clear')) $('rq_clear').onclick = () => { if (RQ.lines.length > 1 && !confirm('تفريغ كل الأصناف من القائمة؟')) return; RQ.lines = []; render(); $('rq_q') && $('rq_q').focus(); };
   $('body').querySelectorAll('[data-lto]').forEach(el => el.onchange = () => { RQ.lines[+el.dataset.lto].to = el.value; keepFocus(); });
   $('body').querySelectorAll('[data-lqty]').forEach(el => el.oninput = () => { RQ.lines[+el.dataset.lqty].qty = el.value; });
+  $('body').querySelectorAll('[data-lnote]').forEach(el => el.oninput = () => { RQ.lines[+el.dataset.lnote].note = el.value; });
   $('body').querySelectorAll('[data-rmline]').forEach(el => el.onclick = () => { RQ.lines.splice(+el.dataset.rmline, 1); render(); });
   if ($('rq_send')) $('rq_send').onclick = () => trSend();
   if ($('rqf')) $('rqf').onchange = e => { RQF = e.target.value; LIMIT = {}; keepFocus(); };
@@ -479,14 +481,15 @@ function rqForm(forB) {
     const opts = branchOpts(l.i, forB), row = stockRow(l.i), sel = opts.find(o => o.b === l.to);
     return `<div class="rql${sel && sel.surplus ? ' sur' : ''}"><div class="rqh"><span class="no">${n + 1}</span><div class="grow"><span class="nm">${esc(it(l.i)[1])}</span><span class="cd">${esc(it(l.i)[0])} · ${esc(it(l.i)[2])}${me >= 0 ? ` · عندك ${row ? fq(row[1][me]) : '0'}، تبيع ${row ? fq(row[2][me]) : '0'}/شهر` : ''}</span></div><button type="button" class="lnk" data-rmline="${n}" aria-label="حذف ${esc(it(l.i)[1])}">حذف</button></div>
      <div class="row"><label>من فرع<select id="lt_${n}" data-lto="${n}"><option value="">اختر الفرع</option>${opts.map(o => `<option value="${esc(o.b)}" ${o.b === l.to ? 'selected' : ''}>${o.surplus ? '★ ' : ''}${esc(o.b)} · رصيد ${fq(o.st)} · يبيع ${fq(o.mo)}/شهر${o.surplus ? ' · فائض ' + fq(o.extra) : ''}</option>`).join('')}</select></label>
-      <label>الكمية (علبة)<input type="number" id="lq_${n}" data-lqty="${n}" min="1" step="1" inputmode="numeric" value="${esc(l.qty ?? '')}"></label></div>
+      <label>الكمية (علبة)<input type="number" id="lq_${n}" data-lqty="${n}" min="1" step="1" inputmode="numeric" value="${esc(l.qty ?? '')}"></label>
+      <label>ملاحظة لهذا الصنف (يراها الفرع الآخر)<input type="text" id="ln_${n}" data-lnote="${n}" maxlength="300" placeholder="مثلًا: أرسل الأحدث انتهاءً" value="${esc(l.note || '')}"></label></div>
      ${sel ? `<div class="small ${sel.surplus ? 'oktx' : 'mute'}">${sel.surplus ? '★ عند ' + esc(sel.b) + ' فائض ' + fq(sel.extra) + ' علبة (أكثر من بيع شهرين)' : esc(sel.b) + ' ليس عنده فائض من هذا الصنف'}</div>` : (opts.some(o => o.surplus) ? '<div class="small oktx">★ = فرع عنده فائض من هذا الصنف</div>' : '<div class="small mute">لا يوجد فرع عنده فائض من هذا الصنف.</div>')}</div>`;
   };
   return `<div class="card rqf"><h2>① طلب تحويل جديد${forB ? ' لصيدلية ' + esc(forB) : ''}</h2><div class="note">اكتب اسم الصنف واختره، فينزل سطرًا في القائمة. أضف ما تشاء من الأصناف، واختر لكل صنف الفرع الذي تطلب منه (★ = عنده فائض، ويظهر رصيد كل فرع وبيعه الشهري)، ثم أرسل الكل مرة واحدة.</div>
    ${view === 'all' ? `<div class="row"><label>الفرع الطالب<select id="rq_for"><option value="">اختر الفرع</option>${BN.map(b => `<option ${b === RQ.for ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label></div>` : ''}
    <div class="row"><label>أضف صنفًا<input type="search" id="rq_q" placeholder="اكتب اسم الصنف أو الكود ثم اختر من القائمة" value="${esc(RQ.txt)}"></label></div>
    ${RQ.lines.length ? `<div class="rqls">${RQ.lines.map(line).join('')}</div>` : '<div class="empty small">لم تُضف أصنافًا بعد.</div>'}
-   <div class="row"><label>ملاحظة للفروع (اختياري)<textarea id="rq_note" rows="2" maxlength="500" placeholder="مثلًا: مطلوب اليوم لمريض">${esc(dv('rq_note'))}</textarea></label></div>
+   <div class="row"><label>ملاحظة عامة لكل الأصناف (اختياري)<textarea id="rq_note" rows="2" maxlength="190" placeholder="مثلًا: مطلوب اليوم لمريض">${esc(dv('rq_note'))}</textarea></label></div>
    <div class="act"><button type="button" class="b2" id="rq_send" ${RQ.lines.length ? '' : 'disabled'}>إرسال ${RQ.lines.length > 1 ? fm(RQ.lines.length) + ' طلبات' : 'الطلب'}</button>${RQ.lines.length ? '<button type="button" class="b2 gh" id="rq_clear">تفريغ القائمة</button>' : ''}</div></div>`;
 }
 function rqCard(r) {
@@ -523,7 +526,7 @@ function rReq() {
   return h;
 }
 async function trSend() {
-  const forB = view !== 'all' ? view : RQ.for, note = $('rq_note').value.trim().slice(0, 500), nm = String(SESS.name || '').slice(0, 80);
+  const forB = view !== 'all' ? view : RQ.for, gen = $('rq_note').value.trim().slice(0, 190), nm = String(SESS.name || '').slice(0, 80);
   if (!forB) return toast('اختر الفرع الطالب.');
   if (!RQ.lines.length) return toast('أضف صنفًا واحدًا على الأقل.');
   for (const [n, l] of RQ.lines.entries()) {
@@ -535,7 +538,7 @@ async function trSend() {
   const b = $('rq_send'); b.disabled = true; b.textContent = 'جارٍ الإرسال…';
   let ok = 0; const left = [];
   for (const l of RQ.lines) {
-    try { await EB_TR.create({from: forB, to: l.to, code: String(it(l.i)[0]).slice(0, 40), name: String(it(l.i)[1]).slice(0, 200), qty: Math.floor(+l.qty), note, byName: nm}); ok++; }
+    try { await EB_TR.create({from: forB, to: l.to, code: String(it(l.i)[0]).slice(0, 40), name: String(it(l.i)[1]).slice(0, 200), qty: Math.floor(+l.qty), note: [String(l.note || '').trim().slice(0, 300), gen].filter(Boolean).join(' — '), byName: nm}); ok++; }
     catch (e) { left.push(l); }
   }
   RQ.lines = left; if (!left.length) delete DRAFT.rq_note;
