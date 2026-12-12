@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>طلبات التطوير</title>
+<meta name="theme-color" content="#1d3c8f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/logo-v2.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#1d3c8f;--bg:#f4f7f6;--card:#fff;--ink:#10231e;--mute:#5b6f69;--line:#dfe8e5;--ok:#13865f;--bad:#b3402c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",Tahoma,sans-serif;min-height:100vh}
+header{background:var(--g);color:#fff;padding:calc(22px + env(safe-area-inset-top)) 20px 22px}
+.wrap{max-width:820px;margin:auto}
+h1{margin:0;font-size:24px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+.top{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.top a{color:#fff;background:#ffffff22;border-radius:999px;padding:8px 16px;text-decoration:none;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+main{padding:18px 16px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h2{margin:0 0 6px;font-size:18px}
+label{display:block;font-size:13px;color:var(--mute);margin-top:8px}
+textarea,select,input{display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-height:44px}
+textarea{min-height:110px;resize:vertical}
+.r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.b{border:0;border-radius:10px;padding:0 16px;font:inherit;font-weight:700;cursor:pointer;min-height:42px;background:var(--g);color:#fff}
+.b.gh{background:#fff;color:var(--g);border:1.5px solid var(--line)}.b.ok{background:var(--ok)}
+.rq .h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mute)}
+.rq .t{white-space:pre-wrap;margin:6px 0}
+.st{font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px}
+.st-new{background:#fff4e0;color:#8a5a00}.st-doing{background:#e6eefb;color:#1d3c8f}.st-done{background:#e3f5ec;color:#0c5a3f}.st-cancelled{background:#eef1f0;color:#4b5d58}
+.rp{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;white-space:pre-wrap;margin-top:6px}
+.empty{padding:24px;text-align:center;color:var(--mute)}
+#msg{font-size:14px;min-height:20px;color:var(--ok)}
+</style>
+<script src="demo.js"></script>
+</head>
+<body>
+<header><div class="wrap"><h1>طلبات التطوير</h1><p>ما تريد تغييره في البرنامج. Claude يقرأ الطلبات المفتوحة وينفّذها، ويكتب ردّه تحت كل طلب.</p>
+ <div class="top"><a href="./" id="home">الرئيسية</a><a id="claude" target="_blank" rel="noopener">محادثة Claude</a></div></div></header>
+<main><div class="wrap" id="body"><div class="empty">جارٍ التحميل…</div></div></main>
+<script type="module">
+import { getSession } from "./auth.js";
+import { DEV, CLAUDE_URL } from "./devbox.js";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dt = ms => ms ? new Date(ms).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+const ST = { new: "جديد", doing: "قيد التنفيذ", done: "تم", cancelled: "ملغي" };
+const SCREENS = ["عام (كل البرنامج)", "الرئيسية", "داشبورد المبيعات", "المخزون والنواقص", "تحويلات الفروع", "المشتريات والمستحقات", "تسجيل الدوام", "إعدادات الدوام", "المستخدمون والصلاحيات"];
+$("claude").href = CLAUDE_URL; if (window.EB_DEMO) $("home").href = "./?demo=1";
+let ALL = [], F = "open";
+async function load() { try { ALL = (await DEV.list()).sort((a, b) => (b.at || 0) - (a.at || 0)); } catch (e) { ALL = null; } render(); }
+function render() {
+  if (ALL === null) { $("body").innerHTML = '<div class="empty">تعذّر تحميل الطلبات. تأكد من الاتصال بالإنترنت.</div>'; return; }
+  const rows = ALL.filter(r => F === "all" || (F === "open" ? ["new", "doing"].includes(r.status) : r.status === F));
+  $("body").innerHTML = `<div class="card"><h2>طلب جديد</h2>
+    <label>الشاشة<select id="sc">${SCREENS.map(s => `<option>${s}</option>`).join("")}</select></label>
+    <label>ما المطلوب؟<textarea id="tx" maxlength="2000" placeholder="اكتب التعديل بوضوح: ماذا تريد أن ترى، وأين"></textarea></label>
+    <div class="r"><button class="b" id="send" type="button">إرسال الطلب</button><span id="msg" role="status"></span></div></div>
+   <div class="r" style="margin:0 0 12px"><select id="f" aria-label="عرض" style="width:auto">${[["open", "المفتوحة"], ["new", "جديد"], ["doing", "قيد التنفيذ"], ["done", "تم"], ["cancelled", "ملغي"], ["all", "كل الطلبات"]].map(([k, l]) => `<option value="${k}" ${k === F ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+   ${rows.length ? rows.map(r => `<div class="card rq"><div class="h"><span class="st st-${esc(r.status)}">${ST[r.status] || esc(r.status)}</span><b>${esc(r.screen)}</b><span>${dt(r.at)}</span></div>
+     <div class="t">${esc(r.text)}</div>${r.reply ? `<div class="rp"><b>Claude:</b> ${esc(r.reply)}</div>` : ""}
+     <div class="r">${["new", "doing"].includes(r.status) ? `<button class="b gh" data-id="${esc(r.id)}" data-s="cancelled" type="button">إلغاء الطلب</button>` : `<button class="b gh" data-id="${esc(r.id)}" data-s="new" type="button">إعادة فتح</button>`}</div></div>`).join("")
+     : '<div class="empty">لا توجد طلبات.</div>'}`;
+  $("f").onchange = e => { F = e.target.value; render(); };
+  $("send").onclick = async () => {
+    const t = $("tx").value.trim(); if (!t) { $("msg").textContent = "اكتب الطلب أولًا."; return; }
+    $("send").disabled = true;
+    try { await DEV.add(t, $("sc").value, ""); $("msg").textContent = "✓ حُفظ الطلب."; await load(); } catch (e) { $("msg").textContent = "تعذّر الحفظ."; $("send").disabled = false; }
+  };
+  document.querySelectorAll("[data-s]").forEach(b => b.onclick = async () => { b.disabled = true; try { await DEV.set(b.dataset.id, { status: b.dataset.s }); await load(); } catch (e) { b.disabled = false; } });
+}
+const s = await getSession().catch(() => null);
+if (!s || !s.owner) $("body").innerHTML = '<div class="empty">هذه الصفحة للمالك فقط. <a href="./">ادخل من الرئيسية</a></div>';
+else load();
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>
