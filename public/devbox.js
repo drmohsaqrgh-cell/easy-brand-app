@@ -1,14 +1,17 @@
-// «طلب تطوير»: a floating button for the OWNER only, on every screen of the app.
+// «طلب تطوير»: a floating button for the OWNER and for users with the developer permission (perm.dev), on every screen.
+// Owner requests are implemented by Claude; developer requests are turned by Claude into GitHub issues labelled
+// "jules" so Google's Jules (Gemini) implements them. A developer sees only his own requests (firestore.rules).
 // It opens a small window to write what should change on this screen; the request is saved in Firestore
 // (dev_req, owner-only in firestore.rules) and Claude reads and implements the open requests later.
 // The window also opens the Claude conversation in a new tab. Demo mode keeps requests in this browser.
 import { getSession } from "./auth.js";
-import { db, fs } from "./common.js";
+import { auth, db, fs } from "./common.js";
 
 export const CLAUDE_URL = "https://claude.ai/code/session_01VY88E4nQjrGDzEft5QzWS4";
 const NAMES = { "index.html": "الرئيسية", "sales.html": "داشبورد المبيعات", "inventory.html": "المخزون والنواقص", "purchasing.html": "المشتريات والمستحقات",
   "attendance.html": "تسجيل الدوام", "admin.html": "إعدادات الدوام", "users.html": "المستخدمون والصلاحيات", "dev.html": "طلبات التطوير" };
 const file = location.pathname.split("/").pop() || "index.html";
+export async function whoAmI() { if (!ME) { try { ME = await getSession(); } catch (e) {} } return ME; }
 export const SCREEN = new URLSearchParams(location.search).get("s") === "trans" ? "تحويلات الفروع" : (NAMES[file] || document.title);
 const PATH = file + (new URLSearchParams(location.search).get("s") ? "?s=" + new URLSearchParams(location.search).get("s") : "");
 
@@ -17,15 +20,19 @@ const DK = "eb_demo_dev";
 const dLoad = () => { try { return JSON.parse(localStorage.getItem(DK)) || []; } catch (e) { return []; } };
 const dSave = a => { try { localStorage.setItem(DK, JSON.stringify(a)); } catch (e) {} };
 const toMs = t => t && t.toMillis ? t.toMillis() : (typeof t === "number" ? t : null);
+let ME = null;   // the session that opened the box: owner or developer
+export const isDevOnly = () => !!(ME && !ME.owner);
+const myId = () => window.EB_DEMO ? String(ME && ME.uid || "demo") : String(auth.currentUser ? auth.currentUser.uid : "");
 export const DEV = {
   async add(text, screen = SCREEN, path = PATH) {
-    const d = { text: String(text).slice(0, 2000), screen: String(screen).slice(0, 80), path: String(path).slice(0, 120), status: "new" };
+    const d = { text: String(text).slice(0, 2000), screen: String(screen).slice(0, 80), path: String(path).slice(0, 120), status: "new",
+      role: isDevOnly() ? "dev" : "owner", by: myId(), byName: String(ME && ME.name || "").slice(0, 80) };
     if (window.EB_DEMO) { const a = dLoad(); a.push({ ...d, id: "d" + Date.now(), at: Date.now() }); dSave(a); return; }
     await fs.addDoc(fs.collection(db, "dev_req"), { ...d, at: fs.serverTimestamp() });
   },
   async list() {
-    if (window.EB_DEMO) return dLoad();
-    const s = await fs.getDocs(fs.collection(db, "dev_req"));
+    if (window.EB_DEMO) return isDevOnly() ? dLoad().filter(r => r.by === myId()) : dLoad();
+    const c = fs.collection(db, "dev_req"), s = await fs.getDocs(isDevOnly() ? fs.query(c, fs.where("by", "==", myId())) : c);
     return s.docs.map(x => ({ ...x.data(), id: x.id, at: toMs(x.data().at), doneAt: toMs(x.data().doneAt) }));
   },
   async set(id, patch) {
@@ -85,10 +92,10 @@ function mount() {
   document.body.insertAdjacentHTML("beforeend", `<button id="ebdev-b" type="button" aria-haspopup="dialog">${IC} طلب تطوير</button>
    <div id="ebdev-w" role="dialog" aria-modal="true" aria-labelledby="ebdev-t"><div class="p">
     <div class="r"><h2 id="ebdev-t">طلب تطوير</h2><button type="button" class="x" id="ebdev-x" aria-label="إغلاق">إغلاق</button></div>
-    <div class="m">الشاشة: <b id="ebdev-sc"></b> · يظهر هذا الزر لك وحدك.</div>
+    <div class="m">الشاشة: <b id="ebdev-sc"></b> · ${isDevOnly() ? "يُحوَّل طلبك إلى مهمة لـ Jules في GitHub." : "يظهر هذا الزر لك وحدك."}</div>
     <textarea id="ebdev-q" maxlength="2000" placeholder="اكتب أو اضغط «تحدّث» وقل ما تريد تغييره في هذه الشاشة، مثلًا: أضف عمودًا للتاريخ في جدول التحويلات"></textarea>
     <div class="r">${micButton("ebdev-m")}<button type="button" class="s" id="ebdev-s">إرسال الطلب</button>
-     <a class="k g" href="${CLAUDE_URL}" target="_blank" rel="noopener">محادثة Claude</a>
+     ${isDevOnly() ? "" : `<a class="k g" href="${CLAUDE_URL}" target="_blank" rel="noopener">محادثة Claude</a>`}
      <a class="k g" href="${listUrl}">كل الطلبات</a></div>
     <div class="ok" id="ebdev-ok" role="status" aria-live="polite"></div>
    </div></div>`);
@@ -102,7 +109,7 @@ function mount() {
   $("ebdev-s").onclick = async () => {
     const t = $("ebdev-q").value.trim(); if (!t) { $("ebdev-ok").textContent = "اكتب الطلب أولًا."; return; }
     const b = $("ebdev-s"); b.disabled = true; b.textContent = "جارٍ الإرسال…";
-    try { await DEV.add(t); $("ebdev-q").value = ""; $("ebdev-ok").textContent = "✓ حُفظ الطلب. سينفّذه Claude تلقائيًا خلال ساعة، وتجد ردّه في «كل الطلبات»."; }
+    try { await DEV.add(t); $("ebdev-q").value = ""; $("ebdev-ok").textContent = (isDevOnly() ? "✓ حُفظ الطلب. خلال ساعة يصير مهمة لـ Jules في GitHub، وتجد رابطها في «كل الطلبات»." : "✓ حُفظ الطلب. سينفّذه Claude تلقائيًا خلال ساعة، وتجد ردّه في «كل الطلبات»."); }
     catch (e) { $("ebdev-ok").textContent = "تعذّر الحفظ. تأكد من الاتصال بالإنترنت."; }
     b.disabled = false; b.textContent = "إرسال الطلب";
   };
@@ -113,7 +120,8 @@ async function check() {
   let s = null;
   // pages that load session.js already have the session; elsewhere ask auth.js directly
   try { s = document.querySelector('script[src="session.js"]') && window.EB_SESS ? await window.EB_SESS() : null; if (!s) s = await getSession(); } catch (e) {}
-  if (!s || !s.owner || document.getElementById("ebdev-b")) return;
+  if (!s || !(s.owner || s.can("dev")) || document.getElementById("ebdev-b")) return;
+  ME = s;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();
 }
 check();

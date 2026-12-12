@@ -105,6 +105,7 @@ function showHome(s) {
   if (s.can("transfers")) t.push(tile("inventory.html?s=trans", "trans", "تحويلات الفروع", "اقتراحات التحويل، وطلب التحويل من الفروع واعتماده"));
   if (s.can("attendance")) t.push(tile("attendance.html", "att", "تسجيل الدوام", "دخول وخروج بالموقع"));
   if (["po_rfq", "po_match", "po_award", "payables"].some(m => s.can(m))) t.push(tile("purchasing.html", "cart", "المشتريات والمستحقات", "الطلبية وعروض الأسعار ومطابقتها والمقارنة والسداد · يتحدث كل 3 ساعات"));
+  if (!s.owner && s.can("dev")) t.push(tile("dev.html", "dev", "طلبات التطوير", "اكتب طلبات التطوير، فتُحوَّل إلى مهام لـ Jules (Gemini) في GitHub", "own"));
   if (s.owner) {
     t.push(tile("users.html", "users", "المستخدمون والصلاحيات", "إضافة الفروع والمديرين وتحديد ما يراه كل واحد", "own"));
     t.push(tile("admin.html", "gear", "إعدادات الدوام", "الفروع ومواقعها والموظفون وأرقامهم السرية", "own"));

@@ -42,10 +42,11 @@ textarea{min-height:110px;resize:vertical}
 <main><div class="wrap" id="body"><div class="empty">جارٍ التحميل…</div></div></main>
 <script type="module">
 import { getSession } from "./auth.js";
-import { DEV, CLAUDE_URL, micButton, wireMic, MIC_CSS } from "./devbox.js";
+import { DEV, CLAUDE_URL, micButton, wireMic, MIC_CSS, whoAmI, isDevOnly } from "./devbox.js";
 { const st = document.createElement("style"); st.textContent = MIC_CSS; document.head.appendChild(st); }
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const linkify = t => esc(t).replace(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 const dt = ms => ms ? new Date(ms).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 const ST = { new: "جديد", doing: "قيد التنفيذ", done: "تم", cancelled: "ملغي" };
 const SCREENS = ["عام (كل البرنامج)", "الرئيسية", "داشبورد المبيعات", "المخزون والنواقص", "تحويلات الفروع", "المشتريات والمستحقات", "تسجيل الدوام", "إعدادات الدوام", "المستخدمون والصلاحيات"];
@@ -61,7 +62,7 @@ function render() {
     <div class="r">${micButton("mic")}<button class="b" id="send" type="button">إرسال الطلب</button><span id="msg" role="status"></span></div></div>
    <div class="r" style="margin:0 0 12px"><select id="f" aria-label="عرض" style="width:auto">${[["open", "المفتوحة"], ["new", "جديد"], ["doing", "قيد التنفيذ"], ["done", "تم"], ["cancelled", "ملغي"], ["all", "كل الطلبات"]].map(([k, l]) => `<option value="${k}" ${k === F ? "selected" : ""}>${l}</option>`).join("")}</select></div>
    ${rows.length ? rows.map(r => `<div class="card rq"><div class="h"><span class="st st-${esc(r.status)}">${ST[r.status] || esc(r.status)}</span><b>${esc(r.screen)}</b><span>${dt(r.at)}</span></div>
-     <div class="t">${esc(r.text)}</div>${r.reply ? `<div class="rp"><b>Claude:</b> ${esc(r.reply)}</div>` : ""}
+     <div class="t">${esc(r.text)}</div>${!isDevOnly() && r.role === "dev" ? `<div class="h">من المطوّر: ${esc(r.byName || "")}</div>` : ""}${r.reply ? `<div class="rp"><b>Claude:</b> ${linkify(r.reply)}</div>` : ""}
      <div class="r">${["new", "doing"].includes(r.status) ? `<button class="b gh" data-id="${esc(r.id)}" data-s="cancelled" type="button">إلغاء الطلب</button>` : `<button class="b gh" data-id="${esc(r.id)}" data-s="new" type="button">إعادة فتح</button>`}</div></div>`).join("")
      : '<div class="empty">لا توجد طلبات.</div>'}`;
   wireMic($("mic"), $("tx"), t => { $("msg").textContent = t; });
@@ -73,9 +74,12 @@ function render() {
   };
   document.querySelectorAll("[data-s]").forEach(b => b.onclick = async () => { b.disabled = true; try { await DEV.set(b.dataset.id, { status: b.dataset.s }); await load(); } catch (e) { b.disabled = false; } });
 }
-const s = await getSession().catch(() => null);
-if (!s || !s.owner) $("body").innerHTML = '<div class="empty">هذه الصفحة للمالك فقط. <a href="./">ادخل من الرئيسية</a></div>';
-else load();
+const s = await whoAmI();
+if (!s || !(s.owner || s.can("dev"))) $("body").innerHTML = '<div class="empty">هذه الصفحة للمالك وللمطوّرين فقط. <a href="./">ادخل من الرئيسية</a></div>';
+else {
+  if (isDevOnly()) { $("claude").remove(); document.querySelector("header p").textContent = "طلباتك للتطوير. كل طلب جديد يصير خلال ساعة مهمة (Issue) في GitHub عليها علامة jules، فينفّذها Jules (Gemini) ويرسل طلب دمج يُراجَع قبل النشر."; }
+  load();
+}
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
