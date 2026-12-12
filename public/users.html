@@ -28,6 +28,8 @@ aside{flex:1 1 260px;background:var(--card);border:1px solid var(--line);border-
 .u small{color:var(--mute)}.st{font-size:12px;font-weight:700}.st.on{color:var(--ok)}.st.off{color:var(--bad)}
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.exist{background:#fff4e0;color:#5a3d00;border-radius:12px;padding:10px 12px;margin:6px 0 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.exist .btn{min-height:38px;padding:0 14px;font-size:14px}
+#fuser:disabled{background:#eef1f0;color:#4b5d58;cursor:not-allowed}
 input[type=text],select{font:inherit;font-size:15px;padding:10px;border:1.5px solid var(--line);border-radius:10px;min-height:44px;background:#fff;color:var(--ink);width:100%}
 .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chip{display:flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:999px;padding:6px 14px;min-height:44px;cursor:pointer}
@@ -141,9 +143,10 @@ function edit(u) {
   ${PW_SHOWN ? `<div class="pwbox" role="status"><b>كلمة المرور لـ <span dir="ltr">${esc(PW_SHOWN.user)}</span>: تظهر الآن فقط، انسخها وسلّمها لصاحبها</b><code>${esc(PW_SHOWN.pw)}</code><div class="chips"><button class="btn okb" type="button" id="cp">نسخ اسم المستخدم وكلمة المرور</button><span class="note">لن تظهر مرة أخرى. إذا ضاعت، ولّد كلمة مرور جديدة.</span></div></div>` : ""}
   <div class="card">
    <h2>${isNew ? "مستخدم جديد" : "بيانات المستخدم"}</h2>
+   ${isNew ? "" : `<div class="exist" role="note">تعدّل الآن المستخدم الموجود <b dir="ltr">${esc(u.username || "")}</b>، واسم المستخدم لا يتغيّر بعد إنشائه. <button type="button" class="btn" id="tonew">+ إنشاء مستخدم جديد</button></div>`}
    <div class="row">
     <label class="f">الاسم الظاهر<input type="text" id="fname" value="${esc(u.name || "")}" placeholder="مثال: صيدلية الزاهر"></label>
-    <label class="f">اسم المستخدم (إنجليزي)<input type="text" id="fuser" dir="ltr" value="${esc(u.username || "")}" ${isNew ? "" : "disabled"} placeholder="zaher" autocapitalize="off" spellcheck="false"></label>
+    <label class="f">اسم المستخدم (إنجليزي)<input type="text" id="fuser" name="eb-new-user" dir="ltr" value="${esc(u.username || "")}" ${isNew ? 'autocomplete="off"' : 'disabled title="اسم المستخدم لا يتغيّر بعد الإنشاء"'} placeholder="مثال: zaher" autocapitalize="off" spellcheck="false"></label>
     <label class="f">قالب جاهز<select id="ftpl"><option value="">— اختر لملء الصلاحيات —</option>${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("")}</select></label>
    </div>
    <div class="chips" style="margin-top:12px">
@@ -197,6 +200,8 @@ function edit(u) {
   };
   if ($("cp")) $("cp").onclick = async () => { try { await navigator.clipboard.writeText(`اسم المستخدم: ${PW_SHOWN.user}\nكلمة المرور: ${PW_SHOWN.pw}\nالرابط: ${location.origin}`); $("cp").textContent = "تم النسخ"; } catch (e) { $("cp").textContent = "انسخها يدويًا"; } };
   $("save").onclick = () => save(isNew);
+  if ($("tonew")) $("tonew").onclick = () => $("new").click();
+  if (isNew) setTimeout(() => $("fname") && $("fname").focus(), 50);
   if (!isNew) {
     $("reset").onclick = () => resetPw(u);
     $("toggle").onclick = () => { if (!u.active || confirmBox(`إيقاف ${u.name}؟ لن يستطيع فتح أي بيانات حتى تعيد تفعيله.`)) { const x = { ...u, active: !u.active }; persist(x, u.active ? "أوقفته" : "أعدت تفعيله"); } };
@@ -262,8 +267,7 @@ let tt; function toast(m) { let t = $("toast"); if (!t) { document.body.insertAd
   $("gate").hidden = true; $("lay").hidden = false; $("new").hidden = false;
   $("new").onclick = () => { PW_SHOWN = null; edit({ kind: "branch", scope: "", perm: TEMPLATES.branch.perm, active: true }); };
   renderList();
-  const first = USERS.find(u => !u.replacedBy);
-  first ? edit(first) : $("new").click();
+  $("new").click();   // open on an empty «new user» form; pick an existing user from the list to edit it
 })();
 </script>
 <script type="module" src="devbox.js"></script>
