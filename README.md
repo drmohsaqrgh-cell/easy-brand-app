@@ -7,6 +7,7 @@
 | `public/index.html` | الصفحة الرئيسية |
 | `public/sales.html` | داشبورد المبيعات |
 | `public/inventory.html` | المخزون والنواقص |
+| `public/inventory.html?s=trans` و `public/transfers.js` | تحويلات الفروع: اقتراحات التحويل وطلبات الفروع واعتمادها |
 | `public/attendance.html` | تسجيل الدوام |
 | `public/admin.html` | صفحة الإدارة |
 | `public/style.css` و `public/common.js` | تنسيقات وأدوات مشتركة |

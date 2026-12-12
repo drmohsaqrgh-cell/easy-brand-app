@@ -9,10 +9,11 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // screens and the actions each one has (v = see, e = edit, a = approve)
+// «تحويلات الفروع» is open to every active user (OPEN), so it has no permission checkbox.
+export const OPEN = ["transfers"];
 export const MODS = [
   { id: "sales", name: "المبيعات والتارجت", acts: ["v"], page: "sales.html" },
   { id: "inventory", name: "المخزون والنواقص والرواكد", acts: ["v"], page: "inventory.html" },
-  { id: "transfers", name: "التحويلات بين الفروع", acts: ["v", "e", "a"] },
   { id: "po_rfq", name: "المشتريات: الطلبية وطلب العروض", acts: ["v", "e", "a"], page: "purchasing.html" },
   { id: "po_match", name: "المشتريات: مطابقة الأسماء", acts: ["v", "e"], page: "purchasing.html" },
   { id: "po_award", name: "المشتريات: المقارنة والترسية وأوامر الشراء", acts: ["v", "e", "a"], page: "purchasing.html" },
@@ -36,8 +37,8 @@ const DEMO_BR = { demo1: "الزاهر", demo2: "جعرانة", demo3: "الشر
 function demoSession() {
   let n = null; try { n = sessionStorage.getItem("eb_demo_user"); } catch (e) {}
   if (!n) return null;
-  if (n === "demo") return { kind: "owner", owner: true, name: "الإدارة (تجريبي)", keys: ["demo"], can: () => true };
-  return { kind: "branch", name: "فرع " + DEMO_BR[n] + " (تجريبي)", keys: [n], can: (m, a = "v") => !!(TEMPLATES.branch.perm[m] || {})[a] };
+  if (n === "demo") return { kind: "owner", owner: true, name: "الإدارة (تجريبي)", scope: "all", uid: "demo", keys: ["demo"], can: () => true };
+  return { kind: "branch", name: "فرع " + DEMO_BR[n] + " (تجريبي)", scope: DEMO_BR[n], uid: n, keys: [n], can: (m, a = "v") => OPEN.includes(m) || !!(TEMPLATES.branch.perm[m] || {})[a] };
 }
 
 // the signed-in user, or null. kind: owner | branch | manager | blocked
@@ -50,14 +51,14 @@ export async function getSession() {
   if (isOwnerUser(u)) {
     let keys = [];
     try { const s = await fs.getDoc(fs.doc(db, "secure", "scopes")); if (s.exists()) keys = [JSON.parse(s.data().v)[KEY_ALL]].filter(Boolean); } catch (e) {}
-    return { kind: "owner", owner: true, name: "المدير العام", user: u, keys, can: () => true };
+    return { kind: "owner", owner: true, name: "المدير العام", scope: "all", uid: u.uid, user: u, keys, can: () => true };
   }
   let p = null;
   try { const d = await fs.getDoc(fs.doc(db, "users", u.uid)); p = d.exists() ? d.data() : null; } catch (e) {}
   if (!p || !p.active) return { kind: "blocked", name: p ? p.name : "", user: u, keys: [], can: () => false };
   let keys = [];
   try { const k = await fs.getDoc(fs.doc(db, "keys", u.uid)); keys = k.exists() ? (k.data().k || []) : []; } catch (e) {}
-  return { kind: p.kind, name: p.name, user: u, profile: p, keys, can: (m, a = "v") => !!((p.perm || {})[m] || {})[a] };
+  return { kind: p.kind, name: p.name, scope: p.scope || "", uid: u.uid, user: u, profile: p, keys, can: (m, a = "v") => OPEN.includes(m) || !!((p.perm || {})[m] || {})[a] };
 }
 
 export async function userLogin(username, pw) {

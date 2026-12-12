@@ -173,6 +173,7 @@ function edit(u) {
    <div style="overflow-x:auto"><table class="t" style="min-width:560px">
     <thead><tr><th scope="col" style="width:52%">الشاشة</th><th scope="col" class="c" style="width:16%">عرض</th><th scope="col" class="c" style="width:16%">تعديل</th><th scope="col" class="c" style="width:16%">اعتماد</th></tr></thead>
     <tbody>${MODS.map(m => `<tr><th scope="row" style="font-weight:500">${esc(m.name)}</th><td class="c">${box(m, "v")}</td><td class="c">${box(m, "e")}</td><td class="c">${box(m, "a")}</td></tr>`).join("")}
+     <tr><th scope="row" style="font-weight:500">تحويلات الفروع (الاقتراحات وطلبات التحويل)</th><td class="c note" colspan="3">مفتوحة لكل المستخدمين: يطلب لفرعه ويعتمد الطلبات الواردة إليه</td></tr>
      <tr><th scope="row" style="font-weight:500">المستخدمون والصلاحيات</th><td class="c note">لك وحدك</td><td class="c"><span class="na">—</span></td><td class="c"><span class="na">—</span></td></tr></tbody>
    </table></div>
    <div class="chips" style="margin-top:14px"><button class="btn pri" type="button" id="save">${isNew ? "إنشاء المستخدم" : "حفظ"}</button><span class="note">يُطبَّق فورًا، حتى لو كان المستخدم داخلًا الآن (عند فتح الصفحة التالية).</span></div>
