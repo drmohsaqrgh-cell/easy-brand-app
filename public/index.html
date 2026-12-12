@@ -85,6 +85,7 @@ const IC = {
   cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6.2"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 4.5a3.5 3.5 0 0 1 0 7M22 21c0-3-1.8-5.6-4.5-6.6"/>',
   trans: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+  dev: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
 const tile = (href, ic, title, sub, cls = "", tag = "") => `<a class="tile ${cls}" href="${href}${window.EB_DEMO && !href.startsWith("#") ? (href.includes("?") ? "&" : "?") + "demo=1" : ""}"><div class="ic"><svg viewBox="0 0 24 24">${IC[ic]}</svg></div><b>${title}</b><span>${sub}</span>${tag ? `<i class="tag">${tag}</i>` : ""}</a>`;
@@ -107,9 +108,11 @@ function showHome(s) {
   if (s.owner) {
     t.push(tile("users.html", "users", "المستخدمون والصلاحيات", "إضافة الفروع والمديرين وتحديد ما يراه كل واحد", "own"));
     t.push(tile("admin.html", "gear", "إعدادات الدوام", "الفروع ومواقعها والموظفون وأرقامهم السرية", "own"));
+    t.push(tile("dev.html", "dev", "طلبات التطوير", "اكتب ما تريد تغييره في البرنامج، وتابع ما نفّذه Claude", "own"));
   }
   $("tiles").innerHTML = t.length ? t.join("") : '<div class="msg" style="grid-column:1/-1">لا توجد شاشات مفتوحة لهذا الحساب بعد. راجع الإدارة.</div>';
   $("tiles").hidden = false;
+  dispatchEvent(new Event("eb-session"));   // devbox.js shows the owner's «طلب تطوير» button
 }
 async function boot() { const s = await getSession(); s ? showHome(s) : showLogin(); }
 
@@ -124,5 +127,6 @@ $("out").addEventListener("click", async () => { await logoutAll(); showLogin();
 boot();
 </script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!re) { re = true; location.reload(); } }); }</script>
+<script type="module" src="devbox.js"></script>
 </body>
 </html>
