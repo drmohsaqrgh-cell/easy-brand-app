@@ -157,7 +157,7 @@ function edit(u) {
     <label class="chip"><input type="radio" name="kind" value="branch" ${u.kind === "branch" ? "checked" : ""}> فرع (نقطة بيع)</label>
     <label class="chip"><input type="radio" name="kind" value="manager" ${u.kind !== "branch" ? "checked" : ""}> مدير</label>
    </div>
-   ${isNew ? "" : `<label class="f" style="margin-top:14px">كلمة مرور جديدة (اختياري)<span class="pw"><input type="password" id="rpw" dir="ltr" autocomplete="new-password" placeholder="اتركها فارغة لتوليد كلمة قوية"><button type="button" class="eyeb" id="rpweye" aria-pressed="false">إظهار</button></span><small>8 أحرف على الأقل، فيها حروف إنجليزية وأرقام. تتوقف كلمة المرور القديمة فورًا.</small></label>
+   ${isNew ? "" : `<label class="f" style="margin-top:14px">كلمة مرور جديدة (اختياري)<span class="pw"><input type="password" id="rpw" dir="ltr" autocomplete="new-password" placeholder="اتركها فارغة لتوليد كلمة قوية"><button type="button" class="eyeb" id="rpweye" aria-pressed="false">إظهار</button></span><small>8 أحرف على الأقل، فيها حروف إنجليزية وأرقام. اضغط «تغيير كلمة المرور» أو «حفظ»، وتتوقف كلمة المرور القديمة فورًا.</small></label>
    <div class="chips" style="margin-top:10px">
     <button class="btn sec" type="button" id="reset">تغيير كلمة المرور</button>
     <button class="btn ${u.active ? "dan" : "okb"}" type="button" id="toggle">${u.active ? "إيقاف المستخدم" : "إعادة التفعيل"}</button>
@@ -232,7 +232,7 @@ async function save(isNew) {
   const f = readForm(SEL);
   if (!f.name) return $("ferr").textContent = "اكتب الاسم الظاهر.";
   if (!f.scope) return $("ferr").textContent = "اختر الفروع التي يراها.";
-  if (!isNew) return persist(f, "تم حفظ الصلاحيات");
+  if (!isNew) return $("rpw") && $("rpw").value ? resetPw(f) : persist(f, "تم حفظ الصلاحيات");
   const name = $("fuser").value.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9_-]{1,29}$/.test(name)) return $("ferr").textContent = "اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من حرفين إلى 30.";
   const typed = ($("fpw") && $("fpw").value) || "";
@@ -252,7 +252,7 @@ const pwOk = t => t.length >= 8 && /[A-Za-z]/.test(t) && /\d/.test(t) && !/\s/.t
 async function resetPw(u) {
   $("ferr").textContent = "";
   const typed = ($("rpw") && $("rpw").value) || "";
-  if (typed && !pwOk(typed)) return $("ferr").textContent = "كلمة المرور: 8 أحرف على الأقل، فيها حروف إنجليزية وأرقام، وبدون مسافات. أو اتركها فارغة لتوليد كلمة قوية.";
+  if (typed && !pwOk(typed)) { $("ferr").textContent = "كلمة المرور: 8 أحرف على الأقل، فيها حروف إنجليزية وأرقام، وبدون مسافات. أو اتركها فارغة لتوليد كلمة قوية."; $("ferr").scrollIntoView({ block: "center" }); return; }
   if (!confirmBox(`${typed ? "تغيير" : "توليد"} كلمة مرور جديدة لـ ${u.name}؟ كلمة المرور القديمة تتوقف فورًا.`)) return;
   try {
     const n = (u.n || 1) + 1, pw = typed || genPw(), acc = await store.createAccount(u.username, n, pw);
@@ -261,7 +261,8 @@ async function resetPw(u) {
     await store.save({ ...u, active: false, replacedBy: acc.uid }, []);
     PW_SHOWN = { user: u.username, pw };
     await persist(nu, "تم تغيير كلمة المرور");
-  } catch (e) { $("ferr").textContent = "تعذّر: " + (e.code || e.message); }
+    const box = document.querySelector(".pwbox"); if (box) box.scrollIntoView({ block: "center" });
+  } catch (e) { $("ferr").textContent = "تعذّر تغيير كلمة المرور: " + (e.code || e.message); $("ferr").scrollIntoView({ block: "center" }); }
 }
 let tt; function toast(m) { let t = $("toast"); if (!t) { document.body.insertAdjacentHTML("beforeend", '<div id="toast" role="status" style="position:fixed;bottom:18px;inset-inline:0;margin:auto;width:max-content;max-width:92vw;background:#10231e;color:#fff;border-radius:12px;padding:10px 16px;z-index:50"></div>'); t = $("toast"); } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3500); }
 
