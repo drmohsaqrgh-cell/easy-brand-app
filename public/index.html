@@ -84,9 +84,10 @@ const IC = {
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/>',
   cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6.2"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 4.5a3.5 3.5 0 0 1 0 7M22 21c0-3-1.8-5.6-4.5-6.6"/>',
+  trans: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
-const tile = (href, ic, title, sub, cls = "", tag = "") => `<a class="tile ${cls}" href="${href}${window.EB_DEMO && !href.startsWith("#") ? "?demo=1" : ""}"><div class="ic"><svg viewBox="0 0 24 24">${IC[ic]}</svg></div><b>${title}</b><span>${sub}</span>${tag ? `<i class="tag">${tag}</i>` : ""}</a>`;
+const tile = (href, ic, title, sub, cls = "", tag = "") => `<a class="tile ${cls}" href="${href}${window.EB_DEMO && !href.startsWith("#") ? (href.includes("?") ? "&" : "?") + "demo=1" : ""}"><div class="ic"><svg viewBox="0 0 24 24">${IC[ic]}</svg></div><b>${title}</b><span>${sub}</span>${tag ? `<i class="tag">${tag}</i>` : ""}</a>`;
 
 function showLogin() {
   $("hsub").textContent = "سجّل الدخول للمتابعة";
@@ -99,7 +100,8 @@ function showHome(s) {
   $("hsub").textContent = s.owner ? "كل الصلاحيات" : s.kind === "branch" ? "واجهة الفرع" : "واجهة المدير";
   const t = [];
   if (s.can("sales")) t.push(tile("sales.html", "sales", "داشبورد المبيعات", "المبيعات والليستة اليوم ومن أول الشهر · يتحدث كل نصف ساعة"));
-  if (s.can("inventory")) t.push(tile("inventory.html", "inv", "المخزون والنواقص", "النواقص والتحويلات والرواكد والتنبيهات الذكية · يتحدث كل 3 ساعات"));
+  if (s.can("inventory")) t.push(tile("inventory.html", "inv", "المخزون والنواقص", "النواقص والرواكد والتنبيهات الذكية · يتحدث كل 3 ساعات"));
+  if (s.can("transfers")) t.push(tile("inventory.html?s=trans", "trans", "تحويلات الفروع", "ما تطلبه من الفروع وما ترسله إليها · يتحدث كل 3 ساعات"));
   if (s.can("attendance")) t.push(tile("attendance.html", "att", "تسجيل الدوام", "دخول وخروج بالموقع"));
   if (["po_rfq", "po_match", "po_award", "payables"].some(m => s.can(m))) t.push(tile("purchasing.html", "cart", "المشتريات والمستحقات", "الطلبية وعروض الأسعار ومطابقتها والمقارنة والسداد · يتحدث كل 3 ساعات"));
   if (s.owner) {
