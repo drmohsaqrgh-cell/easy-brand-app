@@ -34,8 +34,36 @@ export const DEV = {
   },
 };
 
+// ---------- voice: speak the request in Arabic (the browser's own speech recognition) ----------
+// Chrome / Edge / Safari turn speech into text with their own speech service; Firefox has none, so the
+// microphone button is hidden there. Only the owner sees it. Text is added where the cursor is.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+export const MIC_OK = !!SR;
+const MIC_IC = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+export function micButton(id) { return MIC_OK ? `<button type="button" class="ebmic" id="${id}" aria-pressed="false">${MIC_IC}<span>تحدّث</span></button>` : ""; }
+export function wireMic(btn, ta, say) {
+  if (!SR || !btn || !ta) return;
+  let rec = null, base = "";
+  const stop = () => { if (rec) { try { rec.stop(); } catch (e) {} } };
+  const ui = on => { btn.setAttribute("aria-pressed", on); btn.querySelector("span").textContent = on ? "إيقاف" : "تحدّث"; btn.classList.toggle("on", on); };
+  btn.onclick = () => {
+    if (rec) return stop();
+    rec = new SR(); rec.lang = "ar-SA"; rec.continuous = true; rec.interimResults = true;
+    base = ta.value && !/\s$/.test(ta.value) ? ta.value + " " : ta.value;
+    rec.onresult = e => { let fin = "", tmp = ""; for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (tmp += e.results[i][0].transcript)); ta.value = (base + fin + tmp).slice(0, 2000); };
+    rec.onerror = e => { if (say) say(e.error === "not-allowed" || e.error === "service-not-allowed" ? "اسمح للمتصفح باستخدام الميكروفون ثم حاول مرة أخرى." : e.error === "no-speech" ? "لم أسمع كلامًا. اضغط «تحدّث» وتكلّم." : "تعذّر التعرف على الكلام. تأكد من الاتصال بالإنترنت."); };
+    rec.onend = () => { rec = null; ui(false); ta.dispatchEvent(new Event("input")); };
+    try { rec.start(); ui(true); if (say) say("تكلّم الآن… اضغط «إيقاف» عند الانتهاء."); } catch (e) { rec = null; ui(false); }
+  };
+}
+export const MIC_CSS = `.ebmic{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:700;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer;border:1.5px solid #dfe8e5;background:#fff;color:#1d3c8f}
+.ebmic svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.ebmic.on{background:#b3402c;border-color:#b3402c;color:#fff;animation:ebmicp 1.4s ease-in-out infinite}
+@keyframes ebmicp{50%{box-shadow:0 0 0 6px #b3402c33}}
+@media (prefers-reduced-motion:reduce){.ebmic.on{animation:none}}`;
+
 // ---------- the floating button and its window ----------
-const CSS = `
+const CSS = MIC_CSS + `
 #ebdev-b{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:6px;border:0;border-radius:999px;background:#10231e;color:#fff;font:700 14px/1 "IBM Plex Sans Arabic",Tahoma,sans-serif;padding:0 16px;min-height:46px;box-shadow:0 8px 24px #0004;cursor:pointer}
 #ebdev-b svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ebdev-w{position:fixed;inset:0;z-index:61;background:#0006;display:none;align-items:flex-end;justify-content:center;padding:12px}
@@ -58,8 +86,8 @@ function mount() {
    <div id="ebdev-w" role="dialog" aria-modal="true" aria-labelledby="ebdev-t"><div class="p">
     <div class="r"><h2 id="ebdev-t">طلب تطوير</h2><button type="button" class="x" id="ebdev-x" aria-label="إغلاق">إغلاق</button></div>
     <div class="m">الشاشة: <b id="ebdev-sc"></b> · يظهر هذا الزر لك وحدك.</div>
-    <textarea id="ebdev-q" maxlength="2000" placeholder="اكتب ما تريد تغييره أو إضافته في هذه الشاشة، مثلًا: أضف عمودًا للتاريخ في جدول التحويلات"></textarea>
-    <div class="r"><button type="button" class="s" id="ebdev-s">إرسال الطلب</button>
+    <textarea id="ebdev-q" maxlength="2000" placeholder="اكتب أو اضغط «تحدّث» وقل ما تريد تغييره في هذه الشاشة، مثلًا: أضف عمودًا للتاريخ في جدول التحويلات"></textarea>
+    <div class="r">${micButton("ebdev-m")}<button type="button" class="s" id="ebdev-s">إرسال الطلب</button>
      <a class="k g" href="${CLAUDE_URL}" target="_blank" rel="noopener">محادثة Claude</a>
      <a class="k g" href="${listUrl}">كل الطلبات</a></div>
     <div class="ok" id="ebdev-ok" role="status" aria-live="polite"></div>
@@ -67,7 +95,8 @@ function mount() {
   const $ = id => document.getElementById(id), w = $("ebdev-w");
   const open = () => { $("ebdev-sc").textContent = SCREEN; $("ebdev-ok").textContent = ""; w.classList.add("on"); setTimeout(() => $("ebdev-q").focus(), 50); };
   const close = () => { w.classList.remove("on"); $("ebdev-b").focus(); };
-  $("ebdev-b").onclick = open; $("ebdev-x").onclick = close;
+  $("ebdev-b").onclick = open; $("ebdev-x").onclick = () => { if ($("ebdev-m") && $("ebdev-m").classList.contains("on")) $("ebdev-m").click(); close(); };
+  wireMic($("ebdev-m"), $("ebdev-q"), t => { $("ebdev-ok").textContent = t; });
   w.addEventListener("click", e => { if (e.target === w) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && w.classList.contains("on")) close(); });
   $("ebdev-s").onclick = async () => {
