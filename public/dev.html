@@ -42,7 +42,8 @@ textarea{min-height:110px;resize:vertical}
 <main><div class="wrap" id="body"><div class="empty">جارٍ التحميل…</div></div></main>
 <script type="module">
 import { getSession } from "./auth.js";
-import { DEV, CLAUDE_URL } from "./devbox.js";
+import { DEV, CLAUDE_URL, micButton, wireMic, MIC_CSS } from "./devbox.js";
+{ const st = document.createElement("style"); st.textContent = MIC_CSS; document.head.appendChild(st); }
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dt = ms => ms ? new Date(ms).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -56,13 +57,14 @@ function render() {
   const rows = ALL.filter(r => F === "all" || (F === "open" ? ["new", "doing"].includes(r.status) : r.status === F));
   $("body").innerHTML = `<div class="card"><h2>طلب جديد</h2>
     <label>الشاشة<select id="sc">${SCREENS.map(s => `<option>${s}</option>`).join("")}</select></label>
-    <label>ما المطلوب؟<textarea id="tx" maxlength="2000" placeholder="اكتب التعديل بوضوح: ماذا تريد أن ترى، وأين"></textarea></label>
-    <div class="r"><button class="b" id="send" type="button">إرسال الطلب</button><span id="msg" role="status"></span></div></div>
+    <label>ما المطلوب؟<textarea id="tx" maxlength="2000" placeholder="اكتب أو اضغط «تحدّث» وقل ما تريد: ماذا تريد أن ترى، وأين"></textarea></label>
+    <div class="r">${micButton("mic")}<button class="b" id="send" type="button">إرسال الطلب</button><span id="msg" role="status"></span></div></div>
    <div class="r" style="margin:0 0 12px"><select id="f" aria-label="عرض" style="width:auto">${[["open", "المفتوحة"], ["new", "جديد"], ["doing", "قيد التنفيذ"], ["done", "تم"], ["cancelled", "ملغي"], ["all", "كل الطلبات"]].map(([k, l]) => `<option value="${k}" ${k === F ? "selected" : ""}>${l}</option>`).join("")}</select></div>
    ${rows.length ? rows.map(r => `<div class="card rq"><div class="h"><span class="st st-${esc(r.status)}">${ST[r.status] || esc(r.status)}</span><b>${esc(r.screen)}</b><span>${dt(r.at)}</span></div>
      <div class="t">${esc(r.text)}</div>${r.reply ? `<div class="rp"><b>Claude:</b> ${esc(r.reply)}</div>` : ""}
      <div class="r">${["new", "doing"].includes(r.status) ? `<button class="b gh" data-id="${esc(r.id)}" data-s="cancelled" type="button">إلغاء الطلب</button>` : `<button class="b gh" data-id="${esc(r.id)}" data-s="new" type="button">إعادة فتح</button>`}</div></div>`).join("")
      : '<div class="empty">لا توجد طلبات.</div>'}`;
+  wireMic($("mic"), $("tx"), t => { $("msg").textContent = t; });
   $("f").onchange = e => { F = e.target.value; render(); };
   $("send").onclick = async () => {
     const t = $("tx").value.trim(); if (!t) { $("msg").textContent = "اكتب الطلب أولًا."; return; }
