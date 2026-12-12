@@ -143,7 +143,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fm = v => v == null ? '—' : Math.round(v).toLocaleString('en-US');
 const fq = v => v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString('en-US');
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-let SESS = null, IDX = null, STAMP = '', PW = null, D = null, view = null, sec = 'sum', LIMIT = {}, Q = {q: '', cat: '', st: '', ty: '', kind: '', ob: '', dir: ''};
+// ?s=trans: the «تحويلات الفروع» screen (its own home tile); otherwise the stock screen, without transfers
+const ONLY = new URLSearchParams(location.search).get('s') === 'trans';
+if (ONLY) { document.title = 'تحويلات الفروع'; document.querySelector('.lk h1').textContent = 'تحويلات الفروع'; document.querySelector('nav.sub').style.display = 'none'; }
+const TRANS_URL = 'inventory.html?s=trans' + (window.EB_DEMO ? '&demo=1' : '');
+let SESS = null, IDX = null, STAMP = '', PW = null, D = null, view = null, sec = ONLY ? 'trans' : 'sum', LIMIT = {}, Q = {q: '', cat: '', st: '', ty: '', kind: '', ob: '', dir: ''};
 
 async function getDoc(id) {
   const r = await fetch(EB_URL(FS, id, KEY), {cache: 'no-store', headers: await EB_HDR()});
@@ -185,7 +189,7 @@ $('out').addEventListener('click', async () => { D = null; PW = null; try { loca
   // signed in (username or the owner's Google account): open with this user's own data keys
   SESS = await EB_SESS();
   if (SESS && IDX) {
-    if (!SESS.can('inventory')) { $('err').textContent = 'ليس لديك صلاحية على المخزون. راجع الإدارة.'; return; }
+    if (!SESS.can(ONLY ? 'transfers' : 'inventory')) { $('err').textContent = ONLY ? 'ليس لديك صلاحية على تحويلات الفروع. راجع الإدارة.' : 'ليس لديك صلاحية على المخزون. راجع الإدارة.'; return; }
     for (const k of SESS.keys) if (await login(k, false, true)) return;
     if (SESS.kind !== 'owner') { $('err').textContent = 'لم تُفعَّل بيانات حسابك بعد. راجع الإدارة.'; return; }
   }
@@ -260,14 +264,17 @@ function render() {
   $('btabs').innerHTML = (admin() ? [['all', 'الشركة (كل الفروع)'], ...names.map(n => [n, n])] : names.map(n => [n, n]))
     .map(([k, l]) => `<button class="tab" data-v="${esc(k)}" aria-pressed="${k === view}">${esc(l)}</button>`).join('');
   $('btabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; LIMIT = {}; render(); });
-  $('title').textContent = view === 'all' ? 'مخزون الصيدليات: الشركة' : 'مخزون صيدلية ' + view;
-  $('sub').textContent = view === 'all' ? 'النواقص والتحويلات وطلبية المستودع والرواكد لكل الفروع' : 'ماذا ينقصك، وماذا تحوّل، وما الذي يحتاج انتباهك';
+  $('title').textContent = ONLY ? (view === 'all' ? 'تحويلات الفروع: الشركة' : 'تحويلات صيدلية ' + view) : view === 'all' ? 'مخزون الصيدليات: الشركة' : 'مخزون صيدلية ' + view;
+  $('sub').textContent = ONLY ? (view === 'all' ? 'كل التحويلات المقترحة بين الصيدليات' : 'ما تطلبه من الفروع، وما ترسله إليها') : view === 'all' ? 'النواقص وطلبية المستودع والرواكد لكل الفروع' : 'ماذا ينقصك، وما الذي يحتاج انتباهك';
   const S = bks().map(b => D.b[b]);
   const cnt = f => S.reduce((a, x) => a + f(x), 0);
   const secs = [['sum', 'الملخص'], ['stock', 'الأرصدة'], ['short', 'النواقص', cnt(x => x.short.length)], ['trans', 'التحويلات', view === 'all' ? cnt(x => x.tout.length) : cnt(x => x.tout.length + x.tin.length)],
     ['alerts', 'التحليل الذكي', cnt(x => x.alerts.length)], ['stag', 'الرواكد والإرجاع', cnt(x => x.stag.length)]];
   if (hasCost() && D.order && view === 'all') secs.push(['order', 'طلبية المستودع', D.order.length]);
-  if (SESS && !SESS.can('transfers')) { const j = secs.findIndex(s => s[0] === 'trans'); if (j >= 0) secs.splice(j, 1); }
+  // transfers have their own screen (?s=trans); the stock screen does not repeat them
+  if (ONLY) { secs.splice(0, secs.length, ...secs.filter(s => s[0] === 'trans')); sec = 'trans'; }
+  else { const j = secs.findIndex(s => s[0] === 'trans'); if (j >= 0) secs.splice(j, 1); }
+  if (ONLY && SESS && !SESS.can('transfers')) { $('body').innerHTML = '<div class="empty">ليس لديك صلاحية على تحويلات الفروع. راجع الإدارة.</div>'; return; }
   if (!secs.some(s => s[0] === sec)) sec = 'sum';
   $('stabs').innerHTML = secs.map(([k, l, n]) => `<button data-s="${k}" aria-pressed="${k === sec}">${l}${n != null ? `<i>${fm(n)}</i>` : ''}</button>`).join('');
   $('stabs').querySelectorAll('button').forEach(b => b.onclick = () => { sec = b.dataset.s; LIMIT = {}; Q.st = ''; Q.kind = ''; Q.ty = ''; Q.ob = ''; Q.dir = ''; render(); window.scrollTo({top: $('stabs').offsetTop, behavior: 'smooth'}); });
@@ -289,9 +296,12 @@ function render() {
   }
   for (const k of ['cat', 'st', 'ty', 'kind', 'ob', 'dir']) if ($(k)) $(k).onchange = e => { Q[k] = e.target.value; re(); };
   $('body').querySelectorAll('[data-more]').forEach(b => b.onclick = () => { LIMIT[b.dataset.more] = (LIMIT[b.dataset.more] || 100) + 200; render(); });
+  $('body').querySelectorAll('[data-link]').forEach(b => b.onclick = () => { location.href = b.dataset.link; });
   $('body').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { sec = b.dataset.go; if (b.dataset.kind) Q.kind = b.dataset.kind; if (b.dataset.st) Q.st = b.dataset.st; render(); });
 }
 
+// the transfers card on the summary opens the «تحويلات الفروع» screen (only for users allowed to see it)
+const transGo = () => !SESS || SESS.can('transfers') ? `data-link="${TRANS_URL}"` : '';
 function rSum(S) {
   const a = f => S.reduce((x, s) => x + (f(s) || 0), 0), ad = hasCost();
   const k = (v, l, cls, sm, go) => `<div class="k ${cls || ''}" ${go ? `role="button" tabindex="0" style="cursor:pointer" ${go}` : ''}><b class="num">${v}</b><span>${l}</span>${sm ? `<small>${sm}</small>` : ''}</div>`;
@@ -301,8 +311,8 @@ function rSum(S) {
   let h = `<div class="kp">
    ${k(fm(a(s => s.sum.below)), 'صنف تحت الحد الأدنى', 'bad', 'يحتاج طلبًا أو تحويلًا', 'data-go="short"')}
    ${k(fm(a(s => s.sum.ord_p)), 'طلب من المستودع (سعر الجمهور)', '', ad ? 'بالتكلفة ' + fm(a(s => s.sum.ord_c)) : fm(a(s => s.sum.ord_n)) + ' سطر', 'data-go="short"')}
-   ${view === 'all' ? k(fm(a(s => s.sum.tout_n)), 'سطر تحويل بين الصيدليات', '', 'بقيمة ' + fm(a(s => s.sum.tout_p)) + ' بسعر الجمهور', 'data-go="trans"')
-     : k(fm(a(s => s.sum.tin_n)) + ' / ' + fm(a(s => s.sum.tout_n)), 'تحويل وارد / صادر (سطر)', '', 'بقيمة ' + fm(a(s => s.sum.tin_p)) + ' / ' + fm(a(s => s.sum.tout_p)), 'data-go="trans"')}
+   ${view === 'all' ? k(fm(a(s => s.sum.tout_n)), 'سطر تحويل بين الصيدليات', '', 'بقيمة ' + fm(a(s => s.sum.tout_p)) + ' بسعر الجمهور', transGo())
+     : k(fm(a(s => s.sum.tin_n)) + ' / ' + fm(a(s => s.sum.tout_n)), 'تحويل وارد / صادر (سطر)', '', 'بقيمة ' + fm(a(s => s.sum.tin_p)) + ' / ' + fm(a(s => s.sum.tout_p)), transGo())}
    ${k(fm(stag.p), 'راكد بعد التحويل (سعر الجمهور)', 'bad', (ad ? 'بالتكلفة ' + fm(stag.c) + ' · ' : '') + fm(stag.n) + ' تشغيلة', 'data-go="stag" data-st="راكد"')}
    ${k(fm(risk.p), 'مهدد بالركود', 'warn', (ad ? 'بالتكلفة ' + fm(risk.c) + ' · ' : '') + fm(risk.n) + ' تشغيلة', 'data-go="stag" data-st="مهدد بالركود"')}
    ${k(fm(exc.p), 'فائض عن الحركة', '', (ad ? 'بالتكلفة ' + fm(exc.c) + ' · ' : '') + 'فوق الحد الأعلى', 'data-go="stag" data-st="فائض عن الحركة"')}
