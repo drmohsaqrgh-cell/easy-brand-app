@@ -29,8 +29,10 @@ aside{flex:1 1 260px;background:var(--card);border:1px solid var(--line);border-
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
 .exist{background:#fff4e0;color:#5a3d00;border-radius:12px;padding:10px 12px;margin:6px 0 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.exist .btn{min-height:38px;padding:0 14px;font-size:14px}
+.pw{display:flex;gap:6px}.pw input{flex:1}.eyeb{font:inherit;font-size:13px;border:1.5px solid #dfe8e5;background:#fff;color:#1d3c8f;border-radius:10px;padding:0 12px;cursor:pointer}
+label.f small{font-size:12px}
 #fuser:disabled{background:#eef1f0;color:#4b5d58;cursor:not-allowed}
-input[type=text],select{font:inherit;font-size:15px;padding:10px;border:1.5px solid var(--line);border-radius:10px;min-height:44px;background:#fff;color:var(--ink);width:100%}
+input[type=text],input[type=password],select{font:inherit;font-size:15px;padding:10px;border:1.5px solid var(--line);border-radius:10px;min-height:44px;background:#fff;color:var(--ink);width:100%}
 .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chip{display:flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:999px;padding:6px 14px;min-height:44px;cursor:pointer}
 .chip:has(input:checked){border-color:var(--g);background:var(--g2)}
@@ -147,6 +149,7 @@ function edit(u) {
    <div class="row">
     <label class="f">الاسم الظاهر<input type="text" id="fname" value="${esc(u.name || "")}" placeholder="مثال: صيدلية الزاهر"></label>
     <label class="f">اسم المستخدم (إنجليزي)<input type="text" id="fuser" name="eb-new-user" dir="ltr" value="${esc(u.username || "")}" ${isNew ? 'autocomplete="off"' : 'disabled title="اسم المستخدم لا يتغيّر بعد الإنشاء"'} placeholder="مثال: zaher" autocapitalize="off" spellcheck="false"></label>
+    ${isNew ? `<label class="f">كلمة المرور (اختياري)<span class="pw"><input type="password" id="fpw" dir="ltr" autocomplete="new-password" placeholder="اتركها فارغة لتوليد كلمة قوية"><button type="button" class="eyeb" id="fpweye" aria-pressed="false">إظهار</button></span><small>8 أحرف على الأقل، فيها حروف إنجليزية وأرقام.</small></label>` : ""}
     <label class="f">قالب جاهز<select id="ftpl"><option value="">— اختر لملء الصلاحيات —</option>${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join("")}</select></label>
    </div>
    <div class="chips" style="margin-top:12px">
@@ -201,6 +204,7 @@ function edit(u) {
   if ($("cp")) $("cp").onclick = async () => { try { await navigator.clipboard.writeText(`اسم المستخدم: ${PW_SHOWN.user}\nكلمة المرور: ${PW_SHOWN.pw}\nالرابط: ${location.origin}`); $("cp").textContent = "تم النسخ"; } catch (e) { $("cp").textContent = "انسخها يدويًا"; } };
   $("save").onclick = () => save(isNew);
   if ($("tonew")) $("tonew").onclick = () => $("new").click();
+  if ($("fpweye")) $("fpweye").onclick = () => { const on = $("fpw").type === "password"; $("fpw").type = on ? "text" : "password"; $("fpweye").textContent = on ? "إخفاء" : "إظهار"; $("fpweye").setAttribute("aria-pressed", on); };
   if (isNew) setTimeout(() => $("fname") && $("fname").focus(), 50);
   if (!isNew) {
     $("reset").onclick = () => resetPw(u);
@@ -229,10 +233,12 @@ async function save(isNew) {
   if (!isNew) return persist(f, "تم حفظ الصلاحيات");
   const name = $("fuser").value.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9_-]{1,29}$/.test(name)) return $("ferr").textContent = "اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من حرفين إلى 30.";
+  const typed = ($("fpw") && $("fpw").value) || "";
+  if (typed && (typed.length < 8 || !/[A-Za-z]/.test(typed) || !/\d/.test(typed) || /\s/.test(typed))) return $("ferr").textContent = "كلمة المرور: 8 أحرف على الأقل، فيها حروف إنجليزية وأرقام، وبدون مسافات. أو اتركها فارغة لتوليد كلمة قوية.";
   $("save").disabled = true;
   try {
     if (await store.taken(name)) throw new Error("اسم المستخدم مستخدم من قبل.");
-    const pw = genPw(), acc = await store.createAccount(name, 1, pw);
+    const pw = typed || genPw(), acc = await store.createAccount(name, 1, pw);
     const u = { ...f, uid: acc.uid, email: acc.email || "", username: name, n: 1, active: true, createdAt: new Date().toISOString() };
     PW_SHOWN = { user: name, pw };
     await persist(u, "تم إنشاء المستخدم");
