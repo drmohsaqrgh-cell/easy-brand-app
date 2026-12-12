@@ -73,7 +73,7 @@ function mount() {
   $("ebdev-s").onclick = async () => {
     const t = $("ebdev-q").value.trim(); if (!t) { $("ebdev-ok").textContent = "اكتب الطلب أولًا."; return; }
     const b = $("ebdev-s"); b.disabled = true; b.textContent = "جارٍ الإرسال…";
-    try { await DEV.add(t); $("ebdev-q").value = ""; $("ebdev-ok").textContent = "✓ حُفظ الطلب. اكتب لـ Claude «نفّذ طلبات التطوير» ليبدأ."; }
+    try { await DEV.add(t); $("ebdev-q").value = ""; $("ebdev-ok").textContent = "✓ حُفظ الطلب. سينفّذه Claude تلقائيًا خلال ساعة، وتجد ردّه في «كل الطلبات»."; }
     catch (e) { $("ebdev-ok").textContent = "تعذّر الحفظ. تأكد من الاتصال بالإنترنت."; }
     b.disabled = false; b.textContent = "إرسال الطلب";
   };
