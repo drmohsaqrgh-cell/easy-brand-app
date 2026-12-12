@@ -13,6 +13,7 @@ Easy Brand pharmacies web app (Firebase Hosting, plain HTML/CSS/JS, Arabic, RTL)
 - `auth.js` holds the session, the screens list (`MODS`) and permission checks; `session.js` hands the session to `sales.html` / `inventory.html`, which open with the data keys of that user (`keys/{uid}`).
 - Firestore: `users/{uid}` (profile + `perm`), `keys/{uid}` (data passwords this user may use), `logins/{username}`, `secure/scopes` (data passwords, owner only), `activity`. Rules in `firestore.rules` enforce it on the server.
 - Purchasing (`purchasing.html`): encrypted data in `dash/po_index` + `po_p*` (management password or the purchasing data password); working data in `po_rfq`, `po_offers`, `po_map`, `po_pay` (rules: purchasing permissions only).
+- Branch transfers (`inventory.html?s=trans` + `transfers.js`): open to every active user (`OPEN` in `auth.js`). Requests live in `tr_req`; the asking branch (`from`) creates, edits its note, cancels while pending and confirms receipt; the giving branch (`to`) approves (quantity ≤ requested) or rejects and writes a reply; users whose `scope` is `all` act for any branch (rules in `firestore.rules`).
 - Changes to `auth.js`, `session.js`, `users.html`, `firestore.rules`, or the sign-in / key handling in `sales.html`, `inventory.html`, `demo.js` need the owner's approval: never auto-merge them.
 
 ## Demo mode

@@ -103,6 +103,54 @@ service cloud.firestore {
       allow write: if isAdmin() || perm('payables', 'e');
     }
 
+    // ---------- تحويلات الفروع: طلبات التحويل (مفتوحة لكل المستخدمين النشطين) ----------
+    // الفرع الطالب (from) ينشئ الطلب ويكتب ملاحظته ويلغيه وهو معلّق ويؤكد الاستلام بعد الاعتماد.
+    // الفرع المرسل (to) يعتمد (بكمية أقل أو مساوية) أو يرفض، ويكتب ملاحظة يراها الطالب.
+    // مستخدم «كل الفروع» والمالك يتصرفان عن أي فرع. لا حذف إلا للمالك.
+    function trScope() { return profile().scope; }
+    function trSide(b) { return isAdmin() || (activeUser() && (trScope() == 'all' || trScope() == b)); }
+    function trText(d, k, n) { return !d.keys().hasAny([k]) || (d[k] is string && d[k].size() <= n); }
+    function trChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    match /tr_req/{id} {
+      allow read: if isAdmin() || (activeUser() && (trScope() == 'all' || resource.data.from == trScope() || resource.data.to == trScope()));
+      allow create: if trSide(request.resource.data.from)
+        && request.resource.data.keys().hasAll(['from','to','code','name','qty','by','at','upd','status'])
+        && request.resource.data.keys().hasOnly(['from','to','code','name','qty','note','by','byName','at','upd','status'])
+        && request.resource.data.from is string && request.resource.data.to is string
+        && request.resource.data.from.size() > 0 && request.resource.data.from.size() <= 40
+        && request.resource.data.to.size() > 0 && request.resource.data.to.size() <= 40
+        && request.resource.data.from != request.resource.data.to
+        && request.resource.data.code is string && request.resource.data.code.size() <= 40
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.qty is int && request.resource.data.qty > 0 && request.resource.data.qty <= 100000
+        && trText(request.resource.data, 'note', 500) && trText(request.resource.data, 'byName', 80)
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time && request.resource.data.upd == request.time
+        && request.resource.data.status == 'pending';
+      allow update: if request.resource.data.upd == request.time && (
+        // المرسل يعتمد أو يرفض الطلب المعلّق
+        (trSide(resource.data.to) && resource.data.status == 'pending'
+          && trChanged().hasOnly(['status','okQty','reply','okBy','okByName','okAt','upd'])
+          && request.resource.data.okBy == request.auth.uid && request.resource.data.okAt == request.time
+          && trText(request.resource.data, 'reply', 500) && trText(request.resource.data, 'okByName', 80)
+          && (request.resource.data.status == 'rejected'
+              || (request.resource.data.status == 'approved' && request.resource.data.okQty is int
+                  && request.resource.data.okQty > 0 && request.resource.data.okQty <= resource.data.qty)))
+        // المرسل يعدّل ملاحظته في أي وقت
+        || (trSide(resource.data.to) && trChanged().hasOnly(['reply','upd']) && trText(request.resource.data, 'reply', 500))
+        // الطالب يعدّل ملاحظته في أي وقت
+        || (trSide(resource.data.from) && trChanged().hasOnly(['note','upd']) && trText(request.resource.data, 'note', 500))
+        // الطالب يلغي طلبه وهو معلّق
+        || (trSide(resource.data.from) && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
+            && trChanged().hasOnly(['status','upd']))
+        // الطالب يؤكد الاستلام بعد الاعتماد
+        || (trSide(resource.data.from) && resource.data.status == 'approved' && request.resource.data.status == 'received'
+            && trChanged().hasOnly(['status','recBy','recAt','upd'])
+            && request.resource.data.recBy == request.auth.uid && request.resource.data.recAt == request.time)
+      );
+      allow delete: if isAdmin();
+    }
+
     // داشبورد المبيعات: بيانات مشفّرة بكلمة مرور كل فرع، تُقرأ فقط بعد فكّها بكلمة المرور الصحيحة.
     // يرفعها جهاز الإدارة كل نصف ساعة بحساب الرفع فقط.
     match /dash/{id} {
