@@ -151,9 +151,22 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ---------- طلبات التطوير (dev.html وزر «طلب تطوير»): للمالك وحده ----------
+    // ---------- طلبات التطوير (dev.html وزر «طلب تطوير») ----------
+    // المالك: كل شيء. المطوّر (صلاحية dev): يكتب طلبات باسمه فقط، ويقرأ طلباته فقط، ويلغيها أو يعيد فتحها.
     match /dev_req/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || (perm('dev', 'v') && resource.data.by == request.auth.uid);
+      allow create: if isAdmin() || (perm('dev', 'v')
+        && request.resource.data.keys().hasOnly(['text','screen','path','status','role','by','byName','at'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.role == 'dev'
+        && request.resource.data.status == 'new' && request.resource.data.at == request.time
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && request.resource.data.screen is string && request.resource.data.screen.size() <= 80
+        && request.resource.data.path is string && request.resource.data.path.size() <= 120
+        && request.resource.data.byName is string && request.resource.data.byName.size() <= 80);
+      allow update: if isAdmin() || (perm('dev', 'v') && resource.data.by == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['new', 'cancelled']);
+      allow delete: if isAdmin();
     }
 
     // داشبورد المبيعات: بيانات مشفّرة بكلمة مرور كل فرع، تُقرأ فقط بعد فكّها بكلمة المرور الصحيحة.

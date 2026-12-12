@@ -19,6 +19,7 @@ export const MODS = [
   { id: "po_award", name: "المشتريات: المقارنة والترسية وأوامر الشراء", acts: ["v", "e", "a"], page: "purchasing.html" },
   { id: "payables", name: "المستحقات والسداد", acts: ["v", "e"], page: "purchasing.html" },
   { id: "attendance", name: "الدوام", acts: ["v"], page: "attendance.html" },
+  { id: "dev", name: "مطوّر: طلبات التطوير (تُنفَّذ عبر Jules في GitHub)", acts: ["v"], page: "dev.html" },
 ];
 export const ACT_NAME = { v: "عرض", e: "تعديل", a: "اعتماد" };
 export const KEY_ALL = "الإدارة (كل الفروع)", KEY_NOCOST = "الإدارة بدون تكلفة", KEY_PO = "المشتريات";
@@ -26,6 +27,7 @@ export const PO_MODS = ["po_rfq", "po_match", "po_award", "payables"];
 export const TEMPLATES = {
   branch: { name: "فرع (نقطة بيع)", perm: { sales: { v: true }, inventory: { v: true }, transfers: { v: true }, attendance: { v: true } } },
   po: { name: "مدير مشتريات", perm: { inventory: { v: true }, transfers: { v: true }, po_rfq: { v: true, e: true }, po_match: { v: true, e: true }, po_award: { v: true, e: true } } },
+  dev: { name: "مطوّر", perm: { dev: { v: true } } },
   acc: { name: "محاسب", perm: { sales: { v: true }, payables: { v: true, e: true } } },
 };
 
