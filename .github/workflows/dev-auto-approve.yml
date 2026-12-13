@@ -21,7 +21,7 @@ permissions:
   issues: write
   actions: write
 concurrency:
-  group: dev-approve-${{ github.event.pull_request.number || inputs.pr }}
+  group: dev-approve-${{ github.event.pull_request.number || github.run_id }}
 jobs:
   check:
     runs-on: ubuntu-latest
