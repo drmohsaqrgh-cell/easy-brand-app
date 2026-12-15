@@ -450,6 +450,7 @@ function lvToday(k, lt) {
   $('td').innerHTML = `<div class="tdc"><h3>مبيعات الليستة اليوم<small>حتى الساعة <span class="num">${esc((D.data_time || '').slice(11))}</span> · بدون الضريبة</small></h3><div class="big num">${fm(lt)}</div>
    ${rq ? `<div class="tbar"><i style="width:${Math.min(r || 0, 1) * 100}%;background:${c}"></i></div><div class="tl"><span>المطلوب اليوم <b class="num">${fm(rq)}</b> · تحقق <b style="color:${c}">${pc(r)}</b></span><span>${r >= 1 ? '<b style="color:var(--ok)">تم تحقيق المطلوب اليوم ✓</b>' : `المتبقي <b class="num">${fm(rq - lt)}</b>`}</span></div>` : ''}</div>`;
 }
+const fq2 = v => (Math.round(v * 100) / 100).toLocaleString('en-US');
 const qtyOf = p => (p.list_items || []).reduce((a, i) => a + (i.qty || 0), 0);
 function renderListAll(live) {
   const k = sumK(live), ct = live.reduce((a, b) => a + b.cat_total, 0); k.list_share = ct ? k.list_net / ct : null;
@@ -479,7 +480,7 @@ function renderListBranch(b) {
     e.net += i.net || 0; e.qty += i.qty || 0; e.inc += i.incentive || 0; e.by.push(p.name); it.set(i.item, e);
   }
   const items = [...it.values()].sort((x, y) => y.net - x.net);
-  const cut = phs.some(p => (p.list_items || []).length >= 10);
+  const cut = !D.list_items_all && phs.some(p => (p.list_items || []).length >= 10);   // older data: only each pharmacist's top 10 items
   $('body').innerHTML = `<div class="card sec"><h2>ترتيب الصيادلة في الليستة</h2><div class="mute small">مبيعات أصناف الليستة لكل صيدلي من أول الشهر، والتحفيز المستحق له</div>
    <div class="lrank">${phs.map((p, i) => `<a class="lr" href="#ph${i}"><span class="lm">${medal(i)}</span><span class="ln"><b>${esc(p.name)}</b><small>${pc(mx && k.list_net ? p.list_net / k.list_net : null)} من ليستة الفرع${p.kpi && p.kpi.list_target ? ` · تحقيق <b style="color:${col(p.kpi.list_ach_due)}">${pc(p.kpi.list_ach_due)}</b>` : ''}</small><span class="lbar"><i style="width:${p.list_net / mx * 100}%"></i></span></span><span class="lv2"><b class="num">${fm(p.list_net)}</b><em class="linc"><span class="num">${f2v(p.incentive)}</span> تحفيز</em></span></a>`).join('')}</div></div>
   <div class="lphs">${phs.map((p, i) => lvCard(p, i)).join('')}</div>
@@ -491,10 +492,10 @@ function renderListBranch(b) {
 function lvCard(p, i) {
   const its = p.list_items || [], q = qtyOf(p), k = p.kpi || {};
   return `<div class="card lph" id="ph${i}"><div class="lph-h"><span class="lm">${medal(i)}</span><h3>${esc(p.name)}</h3>${k.list_target ? `<span class="badge" style="background:${col(k.list_ach_due)}">${pc(k.list_ach_due)}</span>` : ''}</div>
-   <div class="lst"><div><b class="num">${fm(p.list_net)}</b><span>مبيعات الليستة</span></div><div class="g"><b class="num">${f2v(p.incentive)}</b><span>التحفيز المستحق</span></div><div><b class="num">${fm(q)}</b><span>قطعة${its.length >= 10 ? ' في أعلى 10 أصناف' : ''}</span></div></div>
+   <div class="lst"><div><b class="num">${fm(p.list_net)}</b><span>مبيعات الليستة</span></div><div class="g"><b class="num">${f2v(p.incentive)}</b><span>التحفيز المستحق</span></div><div><b class="num">${fm(q)}</b><span>قطعة${!D.list_items_all && its.length >= 10 ? ' في أعلى 10 أصناف' : ''} · ${fm(its.length)} صنف</span></div></div>
    ${p.list_today != null && !D.complete ? `<div class="mute small" style="margin-top:8px">ليستة اليوم: <b class="num" style="color:var(--ink)">${fm(p.list_today)}</b>${k.list_share != null ? ` · الليستة ${pc(k.list_share)} من مبيعاته` : ''}</div>` : k.list_share != null ? `<div class="mute small" style="margin-top:8px">الليستة ${pc(k.list_share)} من مبيعاته</div>` : ''}
    ${its.length ? `<table class="ltbl lmini"><thead><tr><th>الصنف</th><th class="n">الكمية</th><th class="n">القيمة</th><th class="n">التحفيز</th></tr></thead><tbody>
-    ${its.map(x => `<tr><td class="lit">${esc(x.item)}</td><td class="n num">${fm(x.qty)}</td><td class="n num">${fm(x.net)}</td><td class="n"><span class="lpill num">${x.incentive == null ? '—' : f2v(x.incentive)}</span></td></tr>`).join('')}</tbody></table>`
+    ${its.map(x => `<tr><td class="lit">${esc(x.item)}${x.rate ? `<small class="lby">تحفيز ${fq2(x.rate)}%</small>` : ''}</td><td class="n num">${fm(x.qty)}</td><td class="n num">${fm(x.net)}</td><td class="n"><span class="lpill num">${x.incentive == null ? '—' : f2v(x.incentive)}</span></td></tr>`).join('')}</tbody></table>`
     : '<div class="mute small" style="margin-top:12px">لم يبع أصنافًا من الليستة هذا الشهر بعد.</div>'}</div>`;
 }
 
@@ -526,7 +527,7 @@ function phCard(p, n) {
    <div class="f"><b class="num">${fm(p.list_net)}</b><span>الليستة · ${pc(k.list_ach_due)} تحقيق · ${pc(k.list_share)} من مبيعاته</span></div><div class="f"><b class="num">${fm(k.list_need_daily)}</b><span>المطلوب يومياً لليستة · ${pc(lpct(k))}</span></div><div class="f"><b class="num">${fm(p.incentive)}</b><span>قيمة التحفيز</span></div></div>
    ${D.scope === 'all' && p.profit != null ? `<div class="warn" style="background:var(--g2)">الربح <b class="num">${fm(p.profit)}</b> · هامش <b>${pc(p.margin)}</b><span class="adm">للإدارة فقط</span></div>` : ''}
    ${cats(p.categories, p.cat_total || p.net)}
-   <details><summary>أعلى أصناف الليستة مبيعاً</summary><ul class="items">${p.list_items.map(i => `<li><span>${esc(i.item)}</span><span class="num">${fm(i.net)} · ${fm(i.qty)} قطعة</span></li>`).join('')}</ul></details></div>`;
+   <details><summary>أعلى أصناف الليستة مبيعاً</summary><ul class="items">${p.list_items.slice(0, 10).map(i => `<li><span>${esc(i.item)}</span><span class="num">${fm(i.net)} · ${fm(i.qty)} قطعة</span></li>`).join('')}</ul></details></div>`;
 }
 }
 </script>
