@@ -457,7 +457,8 @@ function lvToday(k, lt) {
 const fq2 = v => (Math.round(v * 100) / 100).toLocaleString('en-US');
 // purchase discount on sold list items = public value (before any customer discount, without VAT) − purchase cost of the same lines.
 // Owner's management data only: `pub` and `cost` are removed from every other password's data on the management PC.
-const discOf = its => { let d = 0, g = 0, has = false; for (const x of its || []) if (x.cost != null && x.pub) { has = true; d += x.pub - x.cost; g += x.pub; } return has ? {d, pct: g ? d / g : null} : null; };
+// shown to the general manager (owner account) only, even for other users who hold the management password
+const discOf = its => { if (!(SESS && SESS.owner)) return null; let d = 0, g = 0, has = false; for (const x of its || []) if (x.cost != null && x.pub) { has = true; d += x.pub - x.cost; g += x.pub; } return has ? {d, pct: g ? d / g : null} : null; };
 const discTxt = (o, big) => o ? `<span class="ldisc">${big ? 'خصم الشراء على المباع ' : 'خصم شراء '}<b class="num">${pc1(o.pct)}</b>${big ? ` · <span class="num">${fm(o.d)}</span> ريال` : ''}</span>` : '';
 const pc1 = v => v == null || !isFinite(v) ? '—' : (Math.round(v * 1000) / 10) + '%';
 const qtyOf = p => (p.list_items || []).reduce((a, i) => a + (i.qty || 0), 0);
