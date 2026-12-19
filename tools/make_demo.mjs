@@ -372,6 +372,7 @@ write('arch_' + prev.month, { vault: JSON.stringify({ iter: ITER, blobs: [seal({
   const balances = [...bal.values()].map(b => ({ ...b, earned: r1(b.earned), spent: r1(b.spent), bal: r1(Math.max(0, b.earned - b.spent)) }));
   const rules = { point_value: 0.1, point_count: 100, point_money: 10, cats: Object.entries(RATE).map(([cat, r]) => ({ cat, rate: r, note: 'تجريبي' })) };
   const out = buildCustomers({ customers, invoices, lines, balances, counts, rules, today: TODAY });
+  out.rules.warn = [['بطحاء', '2026-11-20']];   // the screen's warning for a branch whose customer numbers stopped reaching ICP (as the PC adds it)
   const ck = crypto.createHash('sha256').update('demo customers key').digest(), ak = crypto.createHash('sha256').update('demo analytics key').digest(), cw = (id, fields) => fs.writeFileSync(path.join(CDIR, id + '.json'), JSON.stringify(doc(fields)));
   for (const [k, card] of out.docs) cw(CS.docId(ck, k), { v: CS.seal(ck, card) });
   const an = CS.split(CS.seal(ak, { ...out.an, data_time: NOW }), 'an_').map(([id, part]) => (cw(id, { part }), id));

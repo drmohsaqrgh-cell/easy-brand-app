@@ -143,11 +143,12 @@ function tabs() {
   $("tabs").innerHTML = t.map(([k, l]) => `<button type="button" data-t="${k}" aria-pressed="${TAB === k}">${l}</button>`).join("");
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; tabs(); show(); });
 }
+const warnBox = () => K.rules && K.rules.warn && K.rules.warn.length ? `<div class="card" style="background:var(--warnbg);border-color:#f0d58a"><b>تنبيه: بيانات ناقصة في بعض الفروع</b><div class="small" style="margin-top:4px">رقم العميل لم يعد يصل من ICP لفواتير هذه الفروع منذ: ${K.rules.warn.map(w => `${esc(w[0])} (<span class="num">${esc(w[1])}</span>)`).join("، ")}. مشتريات العملاء من هذه الفروع بعد هذه التواريخ لا تظهر هنا، وقد يظهر بعضهم كمنقطع وهو ما زال يشتري.</div></div>` : "";
 function show() { if (TAB === "search") searchView(); else if (TAB === "an") anView(); else rulesView(); if (window.EB_STICKY) EB_STICKY.sync(); }
 
 // ---------- search by phone ----------
 function searchView(msg = "") {
-  $("body").innerHTML = `<div class="card"><h2>ابحث برقم جوال العميل</h2><div class="note">يظهر كل ما اشتراه العميل من كل الفروع، ورصيد نقاطه كما في ICP.</div>
+  $("body").innerHTML = warnBox() + `<div class="card"><h2>ابحث برقم جوال العميل</h2><div class="note">يظهر كل ما اشتراه العميل من كل الفروع، ورصيد نقاطه كما في ICP.</div>
    <form class="srch" id="sf"><input id="ph" type="tel" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxx" aria-label="رقم الجوال" value="${esc(C ? C.ph : "")}"><button class="btn" type="submit">بحث</button></form>
    ${msg ? `<div class="empty">${msg}</div>` : ""}</div><div id="cres"></div>`;
   $("sf").onsubmit = e => { e.preventDefault(); find($("ph").value); };
@@ -209,7 +210,7 @@ async function anView() {
   logAct("تحليلات العملاء والنقاط");
   const T = [["sum", "الملخص الشهري"], ["seg", "شرائح العملاء"], ["chr", `المزمن المتأخر (${A.overdue.length})`], ["pts", "النقاط"], ["reg", "تسجيل رقم العميل"], ["bsk", "سلة المشتريات"]];
   const L = { vip: A.vip, risk: A.risk, lost: A.lost };
-  let h = `<div class="card"><div class="kpis">
+  let h = warnBox() + `<div class="card"><div class="kpis">
     <div class="kpi"><span>عملاء مسجّلون</span><b>${N(A.customers)}</b></div>
     <div class="kpi"><span>اشتروا خلال 12 شهر</span><b>${N(A.active12)}</b></div>
     <div class="kpi"><span>متوسط ما يصرفه العميل في السنة</span><b>${N(A.clv, n2)}</b></div>
