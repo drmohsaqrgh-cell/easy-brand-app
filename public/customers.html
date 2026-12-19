@@ -156,7 +156,7 @@ function searchView(msg = "") {
   $("body").innerHTML = warnBox() + `<div class="card" style="overflow:visible;position:relative;z-index:5"><h2>ابحث برقم الجوال أو اسم العميل</h2><div class="note">اكتب جزءًا من الرقم أو الاسم واختر العميل من القائمة. يظهر كل ما اشتراه من كل الفروع، ورصيد نقاطه كما في ICP.</div>
    <form class="srch" id="sf" autocomplete="off"><input id="ph" type="search" autocomplete="off" placeholder="رقم الجوال أو اسم العميل" aria-label="رقم الجوال أو اسم العميل" role="combobox" aria-expanded="false" aria-controls="sugg" value="${esc(C ? C.ph : "")}"><button class="btn" type="submit">بحث</button><ul class="sugg" id="sugg" role="listbox" hidden></ul></form>
    ${msg ? `<div class="empty">${msg}</div>` : ""}</div><div id="cres"></div>`;
-  $("sf").onsubmit = e => { e.preventDefault(); const l = SUG[SEL >= 0 ? SEL : 0]; if (!normPhone($("ph").value) && l) pick(l); else find($("ph").value); };
+  $("sf").onsubmit = e => { e.preventDefault(); if (SEL >= 0 && SUG[SEL]) pick(SUG[SEL]); else searchAll($("ph").value); };
   wireSuggest();
   if (C && !msg) card();
 }
@@ -166,17 +166,40 @@ const nrm = t => String(t ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replac
 const searchList = () => DIR_P ||= (K.dirIds.length ? Promise.all(K.dirIds.map(id => get(id).then(d => sv(d, "part")))).then(p => open(K.ckey, p.join(""))).then(l => l.map(x => ({ n: x[0], ph: x[1], last: x[2], c: x[3], k: nrm(x[0]), d: String(x[1] ?? "").replace(/\D/g, "") }))) : Promise.resolve([]));
 function pick(x) { $("ph").value = x.ph; closeSugg(); find(x.ph); }
 function closeSugg() { SUG = []; SEL = -1; const u = $("sugg"); if (u) { u.hidden = true; u.innerHTML = ""; } $("ph") && $("ph").setAttribute("aria-expanded", "false"); }
+// Customers whose number or name contains what was typed (null if too short or list not ready).
+async function matches(raw, max) {
+  const q = String(raw || "").trim(), qd = q.replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, ""), qn = nrm(q);
+  const digits = !!qd && !/[^\d\s+٠-٩]/.test(q);
+  if (digits ? qd.length < 3 : qn.length < 2) return null;
+  let L; try { L = await searchList(); } catch (e) { return null; }
+  const qk = digits ? qd.replace(/^00/, "").replace(/^966/, "").replace(/^0+/, "") : "";
+  const out = [];
+  for (const x of L) { if (digits ? (qk && x.d.includes(qk)) || x.d.includes(qd) : x.k.includes(qn)) { out.push(x); if (out.length >= max) break; } }
+  return out;
+}
+// Enter / بحث with part of a number or a name: list every customer that contains it.
+async function searchAll(raw) {
+  const q = String(raw || "").trim(); if (!q) return;
+  const k = normPhone(q), m = await matches(q, 200);
+  if (m && m.length === 1) { pick(m[0]); return; }
+  if (m && k && m.some(x => x.d === k)) { closeSugg(); find(q); return; }
+  if (!m) { if (k) { closeSugg(); find(q); } else toast("اكتب 3 أرقام على الأقل من الرقم، أو حرفين من الاسم."); return; }
+  closeSugg(); C = null;
+  if (!m.length) { $("cres").innerHTML = `<div class="card empty">لا يوجد عميل رقمه أو اسمه فيه «${esc(q)}».</div>`; return; }
+  $("cres").innerHTML = `<div class="card"><h2>نتائج البحث عن «${esc(q)}» <span class="mute" style="font-size:14px">${m.length >= 200 ? "أول 200 عميل، اكتب أكثر لتضييق البحث" : m.length + " عميل"}</span></h2>
+   <div class="scroll"><table><thead><tr><th>اسم العميل</th><th class="n">رقم الجوال</th><th class="n">آخر شراء</th></tr></thead><tbody>
+   ${m.map((x, i) => `<tr class="pickrow" data-i="${i}" style="cursor:pointer"><td><b style="color:var(--g)">${esc(x.n || "بدون اسم")}</b></td><td class="n num">${esc(x.ph)}</td><td class="n num">${esc(x.last || "—")}</td></tr>`).join("")}
+   </tbody></table></div><p class="mute" style="margin:8px 0 0">اضغط على العميل لعرض مشترياته.</p></div>`;
+  document.querySelectorAll("#cres tr.pickrow").forEach(r => r.addEventListener("click", () => pick(m[+r.dataset.i])));
+}
 function wireSuggest() {
   const inp = $("ph"), ul = $("sugg"); let t;
   const draw = () => { ul.innerHTML = SUG.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === SEL}"><b>${esc(x.n || "بدون اسم")}</b><span class="num">${esc(x.ph)}</span><small>${x.last ? "آخر شراء " + esc(x.last) : "بلا مشتريات"}</small></li>`).join(""); ul.hidden = !SUG.length; inp.setAttribute("aria-expanded", String(!!SUG.length)); };
   inp.addEventListener("focus", () => { searchList().catch(() => {}); });
   inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(async () => {
-    const q = inp.value.trim(), qd = q.replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, ""), qn = nrm(q);
-    if ((qd && qd.length < 3 && !/[^\d\s+]/.test(q)) || (!qd && qn.length < 2)) { closeSugg(); return; }
-    let L; try { L = await searchList(); } catch (e) { return; }
-    const digits = qd && !/[^\d\s+٠-٩]/.test(q), qk = digits ? normPhone(qd) || qd.replace(/^0+/, "") : "";
-    SUG = []; for (const x of L) { if (digits ? x.d.includes(qk) || x.d.includes(qd) : x.k.includes(qn)) { SUG.push(x); if (SUG.length >= 10) break; } }
-    SEL = -1; draw();
+    const q = inp.value.trim(), m = await matches(q, 10);
+    if (!m) { closeSugg(); return; }
+    SUG = m; SEL = -1; draw();
   }, 120); });
   inp.addEventListener("keydown", e => {
     if (ul.hidden) return;
