@@ -555,7 +555,7 @@ async function loadIndex() {
 }
 async function unlock(pw) {
   const uid = SESS && SESS.uid ? SESS.uid : null;
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey', 'deriveBits']);
   for (const e of IDX.entries) {
     const key = window.EB_FAST
       ? await EB_FAST.deriveKey(uid, pw, e.s, IDX.iter, base)
@@ -716,7 +716,7 @@ async function openLive(v) {
     for (const e of v.entries) {
       let key = LK.get(e.s); if (key === null) continue;
       if (!key) {
-        if (!base) base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+        if (!base) base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey', 'deriveBits']);
         key = window.EB_FAST
           ? await EB_FAST.deriveKey(uid, pw, e.s, v.iter, base)
           : await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(e.s), iterations: v.iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);

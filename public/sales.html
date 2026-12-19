@@ -284,7 +284,7 @@ async function unlock(pw, vault) {
   vault = vault || VAULT;
   const uid = SESS && SESS.uid ? SESS.uid : null;
   const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey', 'deriveBits']);
   for (const v of vault.blobs) {
     try {
       const key = window.EB_FAST

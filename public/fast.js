@@ -1,16 +1,23 @@
 // Fast single-login navigation & safe client-side cache (no raw passwords ever stored).
+// Owner's security rules (2026-12-19):
+//  1) the decryption keys live only for this browser session: a random session secret in sessionStorage
+//     (gone when the browser closes) wraps every key kept in IndexedDB, so leftovers are useless afterwards;
+//  2) data kept on the device is encrypted (AES-GCM with that session secret) and decrypted in memory only;
+//  3) branch users are locked after 15 minutes without use (auth.js);
+//  4) customer data and anything with cost is never stored on the device (NO_CACHE + noCost()).
 // - sessionStorage ('eb_sess_v1'): non-secret session summary for instant UI chrome while Firebase Auth re-verifies live.
-// - IndexedDB ('eb_fast_v1'):
-//     * 'keys': non-extractable AES-GCM CryptoKey objects (extractable: false) keyed by uid + SHA-256(pw) prefix + salt + iter,
-//       avoiding repeated 250k-iteration PBKDF2 work across screens.
-//     * 'data': decrypted dataset snapshots keyed by uid + dataset name + stamp (stale-while-revalidate).
-//     * 'meta': tracks the active uid so switching accounts wipes all cached keys and data immediately.
+// - IndexedDB ('eb_fast_v1'): 'keys' (wrapped raw keys), 'data' (encrypted snapshots), 'meta' (active uid).
 // - clearAll() is called on logoutAll() and whenever a session is revoked or the signed-in uid changes.
 (() => {
   const DB_NAME = "eb_fast_v1", DB_VER = 1;
   const SESS_KEY = "eb_sess_v1", UID_KEY = "eb_fast_uid";
   const SESS_MAX_MS = 24 * 60 * 60 * 1000;
-  const DATA_MAX_MS = 48 * 60 * 60 * 1000;
+  const DATA_MAX_MS = 12 * 60 * 60 * 1000;
+  const SK_KEY = "eb_fast_sk";
+  // never kept on the device: customers, purchasing (cost), extra reports (may hold cost), stock count (management data)
+  const NO_CACHE = ["cust_idx", "po", "rep", "cnt"];
+  // sessions that can see cost (owner or the management-with-cost key) keep nothing on the device
+  let costSess = false;
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const scopeUid = uid => (window.EB_DEMO ? "d:" : "r:") + String(uid || "");
   const pwHashCache = new Map();
@@ -73,6 +80,53 @@
         tx.onabort = () => res();
       } catch (e) { res(); }
     });
+  }
+
+  let skP = null;
+  function sessionSecret() {
+    if (skP) return skP;
+    skP = (async () => {
+      let raw = null;
+      try { raw = sessionStorage.getItem(SK_KEY); } catch (e) {}
+      let bytes;
+      if (raw) bytes = b64(raw);
+      else {
+        bytes = crypto.getRandomValues(new Uint8Array(32));
+        try { sessionStorage.setItem(SK_KEY, btoa(String.fromCharCode(...bytes))); } catch (e) { return null; }
+        // a new browser session: whatever an earlier session left behind can no longer be read, drop it
+        await clearStores();
+      }
+      return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+    })().catch(() => null);
+    return skP;
+  }
+  async function seal(obj) {
+    const k = await sessionSecret(); if (!k) return null;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(JSON.stringify(obj)));
+    return { iv, ct };
+  }
+  async function open_(rec) {
+    try {
+      const k = await sessionSecret(); if (!k || !rec || !rec.iv || !rec.ct) return null;
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, k, rec.ct);
+      return JSON.parse(new TextDecoder().decode(pt));
+    } catch (e) { return null; }
+  }
+  async function sealRaw(bytes) {
+    const k = await sessionSecret(); if (!k) return null;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return { iv, ct: await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, bytes) };
+  }
+  async function openRaw(rec) {
+    try { const k = await sessionSecret(); if (!k || !rec || !rec.iv || !rec.ct) return null; return await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, k, rec.ct); }
+    catch (e) { return null; }
+  }
+  const noCost = () => !costSess;
+  function setCostSession(v) { costSess = !!v; if (costSess) clearData().catch(() => {}); }
+  async function clearData() {
+    const d = await openDb(); if (!d) return;
+    return new Promise(res => { try { const tx = d.transaction("data", "readwrite"); tx.objectStore("data").clear(); tx.oncomplete = tx.onerror = tx.onabort = () => res(); } catch (e) { res(); } });
   }
 
   async function pwId(pw) {
@@ -158,7 +212,8 @@
 
   async function clearAll() {
     pwHashCache.clear();
-    try { sessionStorage.removeItem(SESS_KEY); sessionStorage.removeItem(UID_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SESS_KEY); sessionStorage.removeItem(UID_KEY); sessionStorage.removeItem(SK_KEY); } catch (e) {}
+    skP = null;
     await clearStores();
   }
 
@@ -166,34 +221,36 @@
     const su = scopeUid(uid || "anon");
     const pid = await pwId(pw);
     const id = `${su}|${pid}|${saltB64}|${iter}`;
+    const use = raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
     if (uid) {
       const hit = await idbGet("keys", id);
-      if (hit && hit.k) return hit.k;
+      const raw = hit ? await openRaw(hit) : null;
+      if (raw) return use(raw);
     }
-    const base = baseKey || await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-    const key = await crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: b64(saltB64), iterations: iter, hash: "SHA-256" },
-      base,
-      { name: "AES-GCM", length: 256 },
-      false,
-      ["decrypt"]
-    );
-    if (uid) idbPut("keys", { id, k: key, uid: su, ts: Date.now() }).catch(() => {});
-    return key;
+    const base = baseKey || await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey", "deriveBits"]);
+    let raw = null;
+    try { raw = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64(saltB64), iterations: iter, hash: "SHA-256" }, base, 256); } catch (e) {}
+    if (!raw) // a base key made without deriveBits: same key, just not kept
+      return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(saltB64), iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    if (uid) sealRaw(raw).then(w => w && idbPut("keys", { id, uid: su, ts: Date.now(), ...w })).catch(() => {});
+    return use(raw);
   }
 
   async function getData(uid, name) {
-    if (!uid || !name) return null;
+    if (!uid || !name || NO_CACHE.includes(name) || !noCost()) return null;
     const su = scopeUid(uid);
     const rec = await idbGet("data", `${su}|${name}`);
     if (!rec || !rec.ts || Date.now() - rec.ts > DATA_MAX_MS) return null;
-    return rec;
+    const payload = await open_(rec);
+    return payload ? { ...payload, ts: rec.ts } : null;
   }
 
   async function setData(uid, name, payload) {
-    if (!uid || !name || !payload) return false;
+    if (!uid || !name || !payload || NO_CACHE.includes(name) || !noCost()) return false;
     const su = scopeUid(uid);
-    return idbPut("data", { ...payload, id: `${su}|${name}`, uid: su, ts: Date.now() });
+    const w = await seal(payload);
+    if (!w) return false;
+    return idbPut("data", { id: `${su}|${name}`, uid: su, ts: Date.now(), ...w });
   }
 
   function safeNext(raw) {
@@ -229,6 +286,7 @@
     deriveKey,
     getData,
     setData,
+    setCostSession,
     safeNext,
     loginUrl,
     redirectToLogin

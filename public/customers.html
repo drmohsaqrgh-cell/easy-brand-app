@@ -124,7 +124,7 @@ async function unlock(keys, uid) {
   const ix = await get("index"); if (!ix) return null;
   const v = JSON.parse(sv(ix, "vault")); let ck = null, ak = null;
   for (const pw of keys) {
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey", "deriveBits"]);
     for (const e of v.entries) {
       if (ck && (ak || !e.a)) continue;
       const key = window.EB_FAST

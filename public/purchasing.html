@@ -111,7 +111,7 @@ async function getStamp(id) {
 async function unlock(keys, uid) {
   const f = await getDoc("po_index"), idx = JSON.parse(f.vault.stringValue), stamp = f.stamp ? f.stamp.stringValue : "";
   for (const pw of keys) {
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey", "deriveBits"]);
     for (const e of idx.entries) {
       const key = window.EB_FAST
         ? await EB_FAST.deriveKey(uid, pw, e.s, idx.iter, base)
