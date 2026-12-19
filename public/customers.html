@@ -144,7 +144,7 @@ let SM = "", SU = "", S = null, K = null, TAB = "search", TODAY = new Date().toI
 const pv = () => (K.rules && K.rules.point_value) || 0;
 
 function tabs() {
-  const t = [...(S.can("cust") ? [["search", "بحث عن عميل"]] : []), ...(K.ak && S.can("cust_an") ? [["an", "التحليلات"]] : []), ["rules", "قواعد النقاط"]];
+  const t = [...(S.can("cust") ? [["search", "بحث عن عميل"]] : []), ...(K.ak && (S.can("cust_an") || S.can("cust_pts")) ? [["an", "التحليلات"]] : []), ["rules", "قواعد النقاط"]];
   $("tabs").innerHTML = t.map(([k, l]) => `<button type="button" data-t="${k}" aria-pressed="${TAB === k}">${l}</button>`).join("");
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; tabs(); show(); });
 }
@@ -242,7 +242,10 @@ async function anView() {
   $("body").innerHTML = '<div class="card empty">جارٍ تحميل التحليلات…</div>';
   let A; try { A = await analytics(); } catch (e) { console.error(e); $("body").innerHTML = '<div class="card empty">تعذّر تحميل التحليلات.</div>'; return; }
   logAct("تحليلات العملاء والنقاط");
-  const T = [["sum", "الملخص الشهري"], ["seg", "شرائح العملاء"], ["chr", `المزمن المتأخر (${A.overdue.length})`], ["pts", "النقاط"], ["staff", "الصيادلة والنقاط"], ["reg", "تسجيل رقم العميل"], ["bsk", "سلة المشتريات"]];
+  // cust_an = customer analytics, cust_pts = points and what each pharmacist redeemed (the owner opens each one per user)
+  const PT = new Set(["pts", "staff"]), okT = k => PT.has(k) ? S.can("cust_pts") : S.can("cust_an");
+  const T = [["sum", "الملخص الشهري"], ["seg", "شرائح العملاء"], ["chr", `المزمن المتأخر (${A.overdue.length})`], ["pts", "النقاط"], ["staff", "الصيادلة والنقاط"], ["reg", "تسجيل رقم العميل"], ["bsk", "سلة المشتريات"]].filter(([k]) => okT(k));
+  if (!okT(ANT)) ANT = T[0][0];
   const L = { vip: A.vip, risk: A.risk, lost: A.lost };
   let h = warnBox() + `<div class="card"><div class="kpis">
     <div class="kpi"><span>عملاء مسجّلون</span><b>${N(A.customers)}</b></div>
@@ -314,7 +317,7 @@ function rulesView() {
   S = await getSession();
   if (!S) { location.href = "./" + (window.EB_DEMO ? "?demo=1" : ""); return; }
   window.EB_TOKEN = S.user ? () => S.user.getIdToken() : window.EB_TOKEN;
-  if (S.kind === "blocked" || !(S.can("cust") || S.can("cust_an"))) { $("meta").textContent = ""; $("body").innerHTML = '<div class="card empty">شاشة العملاء والنقاط غير مفعّلة لحسابك. راجع الإدارة.</div>'; return; }
+  if (S.kind === "blocked" || !(S.can("cust") || S.can("cust_an") || S.can("cust_pts"))) { $("meta").textContent = ""; $("body").innerHTML = '<div class="card empty">شاشة العملاء والنقاط غير مفعّلة لحسابك. راجع الإدارة.</div>'; return; }
   try { K = await unlock(S.keys); } catch (e) { console.error(e); K = null; }
   if (!K) { $("meta").textContent = ""; $("body").innerHTML = '<div class="card empty">بيانات العملاء غير متاحة لحسابك بعد. تُرفع من جهاز الإدارة كل ساعة.</div>'; return; }
   if (window.EB_DEMO) TODAY = (K.data_time || TODAY).slice(0, 10);
