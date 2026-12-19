@@ -255,8 +255,8 @@ async function excel(title, head, rows) {
 function rulesView() {
   const r = K.rules;
   $("body").innerHTML = `<div class="card"><h2>قواعد النقاط كما هي في ICP</h2><div class="note">ICP هو المرجع في حساب النقاط وصرفها. هذه الشاشة للعرض فقط.</div>
-   ${r ? `<div class="kpis"><div class="kpi pt"><span>قيمة النقطة الواحدة</span><b>${N(r.point_value, n2)}</b></div></div>
-   ${tableOf([["التصنيف"], ["نقاط لكل 1 ريال", 2], ["ملاحظة"]], (r.cats || []).map(c => [c.cat, c.rate, c.note || ""]))}` : '<div class="empty">لم تُقرأ قواعد النقاط من ICP بعد.</div>'}</div>`;
+   ${r ? `<div class="kpis"><div class="kpi pt"><span>قيمة النقطة الواحدة</span><b>${N(r.point_value, n2)}</b>${r.point_count ? `<span>كل ${n2(r.point_count)} نقطة = ${n2(r.point_money)}</span>` : ""}</div></div>
+   ${tableOf([["التصنيف"], ["نسبة النقاط %", 2], ["ملاحظة"]], (r.cats || []).filter(c => c.rate).map(c => [c.cat, c.rate, c.note || ""]))}` : '<div class="empty">لم تُقرأ قواعد النقاط من ICP بعد.</div>'}</div>`;
 }
 
 (async () => {

@@ -6,7 +6,8 @@
 //   lines:     [{ inv, code, name, cat, qty, net }]
 //   balances:  [{ cid, bal, earned, spent }]                                                (ICP's own point balance per customer)
 //   counts:    [{ month: 'YYYY-MM', br, user, inv, net, cinv, cnet }]                       (all invoices vs invoices with a customer number)
-//   rules:     { point_value, cats: [{ cat, rate, note }] }                                  (ICP's point settings, shown read-only)
+//   rules:     { point_value, point_count, point_money, cats: [{ cat, rate, note }] }       (ICP's point settings, shown read-only;
+//              rate = Stocks.ItemCategory.PointPercentage %, point_value = money per point from Sales.PointCategory)
 //   today:     'YYYY-MM-DD'
 // Output: { docs: Map(phoneKey -> customer card), an: analytics for management, rules }
 export const normPhone = p => { let d = String(p ?? '').replace(/\D/g, ''); d = d.replace(/^00/, '').replace(/^966/, '').replace(/^0+/, ''); return d.length >= 7 ? d.slice(-9) : ''; };
@@ -56,12 +57,12 @@ export function buildCustomers({ customers, invoices, lines, balances, counts, r
       first: sales.length ? sales[sales.length - 1].dt.slice(0, 10) : '', last: sales.length ? sales[0].dt.slice(0, 10) : '',
       total: r2(total), count: sales.length, fav: Object.entries(brN).sort((a, b) => b[1] - a[1]).map(e => e[0])[0] || '',
       inv: inv.map(v => [v.id, v.dt, v.br, v.user, r2(v.net), r2(v.earned || 0), r2(v.spent || 0), v.ret ? 1 : 0, (linesBy.get(v.id) || []).map(l => [l.code, l.name, r2(l.qty), r2(l.net)])]),
-      top, chronic
+      top, chronic: chronic.map(c => c.slice(0, 5))   // days late is worked out by the page, so a card changes only when the customer buys
     };
     docs.set(key, card);
     people.push({ key, c, card, sales, chronic });
   }
-  return { docs, an: analytics(people, invoices, lines, linesBy, balances, counts, rules, today), rules: { point_value: rules.point_value, cats: rules.cats } };
+  return { docs, an: analytics(people, invoices, lines, linesBy, balances, counts, rules, today), rules: { point_value: rules.point_value, point_count: rules.point_count, point_money: rules.point_money, cats: rules.cats } };
 }
 
 function analytics(people, invoices, lines, linesBy, balances, counts, rules, today) {
@@ -86,7 +87,7 @@ function analytics(people, invoices, lines, linesBy, balances, counts, rules, to
   const brPts = {}; for (const v of invoices) { if (v.dt.slice(0, 10) < y1) continue; const o = brPts[v.br] ||= { earned: 0, spent: 0, net: 0 }; o.earned += v.earned || 0; o.spent += v.spent || 0; o.net += v.ret ? -v.net : v.net; }
   const rate = Object.fromEntries((rules.cats || []).map(c => [c.cat, c.rate]));
   const inv12 = new Set(invoices.filter(v => !v.ret && v.dt.slice(0, 10) >= y1).map(v => v.id)), catPts = {};
-  for (const l of lines) { if (!inv12.has(l.inv)) continue; const o = catPts[l.cat || 'أخرى'] ||= { net: 0, pts: 0 }; o.net += l.net; o.pts += l.net * (rate[l.cat] || 0); }
+  for (const l of lines) { if (!inv12.has(l.inv)) continue; const o = catPts[l.cat || 'أخرى'] ||= { net: 0, pts: 0 }; o.net += l.net; o.pts += l.net * (rate[l.cat] || 0) / 100; }
   const outstanding = balances.reduce((s, b) => s + (b.bal || 0), 0);
   // segments (RFM): recency, frequency and value over 12 months
   const P = people.map(p => {
