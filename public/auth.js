@@ -21,7 +21,8 @@ export const MODS = [
   { id: "attendance", name: "الدوام", acts: ["v"], page: "attendance.html" },
   { id: "dev", name: "مطوّر: طلبات التطوير (تُنفَّذ عبر Jules في GitHub)", acts: ["v"], page: "dev.html" },
   { id: "reports", name: "التقارير (تقارير إضافية من ICP)", acts: ["v"], page: "reports.html", mgr: true },
-  { id: "cust", name: "مبيعات العملاء والنقاط: البحث بالرقم أو الاسم (ماذا اشترى العميل ومن أي فرع، ونقاطه) — مفتوح للجميع حتى تقفله", acts: ["v"], page: "customers.html", all: true },
+  { id: "cust", name: "العملاء: البحث بالرقم أو الاسم — ماذا اشترى العميل ومن أي فرع (مفتوح للجميع حتى تقفله)", acts: ["v"], page: "customers.html", all: true },
+  { id: "cust_pv", name: "العملاء: نقاط العميل وقيمتها بالريال في نتيجة البحث (مفتوح للجميع حتى تقفله)", acts: ["v"], page: "customers.html", all: true },
   { id: "suggest", name: "اقتراح تطوير (زر في كل الشاشات يرسل اقتراحًا للمالك)", acts: ["v"], all: true },
   // features that were the owner's only, now items he can open for anyone
   { id: "list_disc", name: "خصم الشراء والربحية الفعلية في مبيعات الليستة (يحتاج «كل الفروع» + «يرى التكلفة والأرباح»)", acts: ["v"], page: "sales.html" },
