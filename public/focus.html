@@ -182,6 +182,7 @@ tr.det-row>td{padding:0 12px 14px;background:color-mix(in srgb,var(--g) 4%,#fff)
 }
 @media print{header,.flt-stick,.add-card,.notice,.acts,.btn,#toast,.mod{display:none!important}main{padding:0}.card{border:0;padding:0;margin-bottom:10px}.scroll{overflow:visible}thead th{position:static}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+body.ro .add-card,body.ro #b_bulk,body.ro [data-ed],body.ro [data-ar],body.ro [data-del],body.ro #bkp_imp{display:none!important}
 </style>
 <script src="demo.js"></script>
 <script src="fast.js"></script>
@@ -208,7 +209,8 @@ tr.det-row>td{padding:0 12px 14px;background:color-mix(in srgb,var(--g) 4%,#fff)
 <div id="modal_root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module">
-import { getSession, logoutAll, logAct } from "./auth.js";
+import { getSession, logoutAll, logAct, KEY_ALL, KEY_NOCOST } from "./auth.js";
+import { db, fs } from "./common.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -259,19 +261,82 @@ async function unlock(keys, uid) {
   return null;
 }
 
-// ---------- persistent list storage (localStorage per device + JSON export/import) ----------
-const LS_KEY = () => window.EB_DEMO ? "eb_focus_demo_v1" : "eb_focus_v1";
+// ---------- shared list storage (owner's decision 2026-12-20) ----------
+// One Firestore document focus/list, readable by the owner and users with «جرد الأصناف» or «تتبع أصناف التركيز»,
+// writable by the owner and users with «تتبع أصناف التركيز: تعديل» (firestore.rules). The list itself is encrypted
+// in the browser (AES-GCM) with a random list key; that key is stored wrapped by each management data password
+// (PBKDF2, same strength as the rest of the data), so the stored document is unreadable without one of them.
+// The owner's visit adds the wraps for both management passwords. Demo mode keeps the list on this device only.
+const LS_KEY = () => "eb_focus_demo_v1";
 let S = null, C = null, CODE_IX = new Map(), FOCUS = [];
-function loadFocus() {
+let CAN_EDIT = false, LKEY = null, FDOC = null, NO_KEY = false, SAVE_T = 0;
+const ITER = 250000;
+const u8b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const pwFp = async pw => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("eb-focus|" + pw)))].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join("");
+const kek = async (pw, salt) => crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(salt), iterations: ITER, hash: "SHA-256" },
+  await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+async function wrapFor(pw, raw, salt) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { iv: u8b64(iv), ct: u8b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await kek(pw, salt), raw)) };
+}
+// every data password this session holds; the owner also gets both management passwords from secure/scopes
+async function myPws() {
+  const out = new Set((S.keys || []).map(String).filter(Boolean));
+  if (S.owner && !window.EB_DEMO) {
+    try { const d = await fs.getDoc(fs.doc(db, "secure", "scopes")); if (d.exists()) { const sc = JSON.parse(d.data().v); [KEY_ALL, KEY_NOCOST].forEach(k => sc[k] && out.add(String(sc[k]))); } } catch (e) {}
+  }
+  return [...out];
+}
+async function loadFocus() {
+  if (window.EB_DEMO) {
+    try { const raw = localStorage.getItem(LS_KEY()); if (raw) { const arr = JSON.parse(raw); if (Array.isArray(arr)) return arr.filter(x => x && x.code); } } catch (e) {}
+    return demoSeed();
+  }
+  const snap = await fs.getDoc(fs.doc(db, "focus", "list"));
+  FDOC = snap.exists() ? snap.data() : null;
+  LKEY = null; NO_KEY = false;
+  if (!FDOC) return [];
+  const pws = await myPws();
+  for (const pw of pws) {
+    const w = (FDOC.wraps || {})[await pwFp(pw)]; if (!w) continue;
+    try {
+      const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(w.iv) }, await kek(pw, FDOC.salt), b64(w.ct));
+      LKEY = { raw, key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) };
+      break;
+    } catch (e) {}
+  }
+  if (!LKEY) { NO_KEY = true; return []; }
+  // the owner's visit opens the list for both management passwords
+  if (S.owner) {
+    const add = {};
+    for (const pw of pws) { const fp = await pwFp(pw); if (!(FDOC.wraps || {})[fp]) add[fp] = await wrapFor(pw, LKEY.raw, FDOC.salt); }
+    if (Object.keys(add).length) { FDOC.wraps = { ...(FDOC.wraps || {}), ...add }; try { await fs.updateDoc(fs.doc(db, "focus", "list"), { wraps: FDOC.wraps }); } catch (e) {} }
+  }
   try {
-    const raw = localStorage.getItem(LS_KEY());
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return arr.filter(x => x && x.code);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(FDOC.iv) }, LKEY.key, b64(FDOC.ct));
+    const arr = JSON.parse(new TextDecoder().decode(pt));
+    return Array.isArray(arr) ? arr.filter(x => x && x.code) : [];
+  } catch (e) { NO_KEY = true; return []; }
+}
+async function pushFocus() {
+  if (window.EB_DEMO || !CAN_EDIT || NO_KEY) return;
+  try {
+    const pws = await myPws();
+    if (!LKEY || !FDOC) {
+      const raw = crypto.getRandomValues(new Uint8Array(32)).buffer, salt = u8b64(crypto.getRandomValues(new Uint8Array(16)));
+      LKEY = { raw, key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) };
+      const wraps = {}; for (const pw of pws) wraps[await pwFp(pw)] = await wrapFor(pw, raw, salt);
+      FDOC = { v: 1, iter: ITER, salt, wraps };
     }
-  } catch (e) {}
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = u8b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, LKEY.key, new TextEncoder().encode(JSON.stringify(FOCUS))));
+    FDOC = { ...FDOC, iv: u8b64(iv), ct };
+    await fs.setDoc(fs.doc(db, "focus", "list"), { v: 1, iter: ITER, salt: FDOC.salt, wraps: FDOC.wraps, iv: FDOC.iv, ct, at: fs.serverTimestamp(), by: String(S.name || "").slice(0, 60) });
+  } catch (e) { toast("تعذّر حفظ القائمة على السيرفر. تأكد من الإنترنت وحاول مرة أخرى."); }
+}
+function demoSeed() {
   // Seed realistic sample items in demo mode ONLY
-  if (window.EB_DEMO && C && C.items.length) {
+  if (C && C.items.length) {
     const scored = C.items.map((x, i) => {
       const mv = C.mv[i] || []; let s = 0;
       for (let k = 0; k < mv.length; k += 5) s += (mv[k + 2] || 0) - (mv[k + 3] || 0);
@@ -282,14 +347,16 @@ function loadFocus() {
     const notes = ["عرض بارز عند الكاشير ومتابعة الصيادلة", "التأكد من توافر الرصيد في كل الفروع", "تصريف التشغيلة الأقرب انتهاءً قبل نهاية الشهر", "التركيز على الفروع الأقل مبيعًا"];
     const tgts = [120, 80, 45, 30];
     const seeded = pick.map((p, idx) => ({ code: p.code, tag: tags[idx], target: tgts[idx], note: notes[idx], active: true, addedAt: Date.now() - (4 - idx) * 864e5 }));
-    saveFocus(seeded);
+    try { localStorage.setItem(LS_KEY(), JSON.stringify(seeded)); } catch (e) {}
     return seeded;
   }
   return [];
 }
 function saveFocus(arr) {
+  if (!CAN_EDIT) return;
   FOCUS = arr;
-  try { localStorage.setItem(LS_KEY(), JSON.stringify(arr)); } catch (e) {}
+  if (window.EB_DEMO) { try { localStorage.setItem(LS_KEY(), JSON.stringify(arr)); } catch (e) {} return; }
+  clearTimeout(SAVE_T); SAVE_T = setTimeout(pushFocus, 400);
 }
 
 // ---------- UI State ----------
@@ -493,7 +560,7 @@ function render() {
 
   $("body").innerHTML = `
   <div class="notice">
-    <span>💾 تُحفظ قائمة أصناف التركيز محليًا على هذا الجهاز تلقائيًا · يمكنك أخذ نسخة احتياطية أو نقلها لأي جهاز من زر <b>نسخ / استيراد</b>.</span>
+    <span>${NO_KEY ? "🔒 القائمة لم تُفتح لحسابك بعد: تظهر بعد أن يفتح المدير العام هذه الشاشة مرة واحدة." : CAN_EDIT ? "💾 القائمة مشتركة ومشفّرة: تظهر لكل من له الصلاحية من أي جهاز، وأي تعديل يُحفظ للجميع." : "👁 عرض فقط: القائمة مشتركة ومشفّرة، والتعديل لمن له صلاحية «تتبع أصناف التركيز: تعديل»."}</span>
     <span style="display:flex;gap:6px;flex-wrap:wrap">
       <button type="button" class="btn gh sm" id="b_bulk">📋 إضافة قائمة</button>
       <button type="button" class="btn gh sm" id="b_bak">⇅ نسخ / استيراد</button>
@@ -940,7 +1007,7 @@ $("out").onclick = async () => { await logoutAll(); location.href = "./" + (wind
   S = await getSession();
   if (!S) { location.replace(window.EB_LOGIN_URL ? EB_LOGIN_URL() : "./" + (window.EB_DEMO ? "?demo=1" : "")); return; }
   window.EB_TOKEN = S.user ? () => S.user.getIdToken() : window.EB_TOKEN;
-  if (S.kind === "blocked" || !S.can("count")) {
+  if (S.kind === "blocked" || !(S.can("count") || S.can("focus"))) {
     $("meta").textContent = "";
     $("body").innerHTML = '<div class="card empty"><b>تتبع أصناف التركيز (Item Focus Tracker) للإدارة فقط.</b><div class="small mute">راجع المالك لفتح الصلاحية لحسابك.</div></div>';
     return;
@@ -955,7 +1022,15 @@ $("out").onclick = async () => { await logoutAll(); location.href = "./" + (wind
   C = res.data;
   CODE_IX = new Map(C.items.map((x, i) => [String(x[0]), i]));
   applyPreset("30");
-  FOCUS = loadFocus();
+  CAN_EDIT = !!(S.owner || S.can("focus", "e"));
+  try { FOCUS = await loadFocus(); } catch (e) { FOCUS = []; NO_KEY = true; }
+  if (NO_KEY) CAN_EDIT = false;
+  document.body.classList.toggle("ro", !CAN_EDIT);
+  // pick up other people's changes when coming back to the screen
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || window.EB_DEMO || UI.modal) return;
+    try { const prev = JSON.stringify(FOCUS), nx = await loadFocus(); if (!NO_KEY && JSON.stringify(nx) !== prev) { FOCUS = nx; render(); } } catch (e) {}
+  });
   $("meta").innerHTML = `بيانات حتى <span class="num">${esc(C.data_time)}</span> · التتبع متاح من <span class="num">${esc(C.from)}</span> إلى <span class="num">${esc(C.to)}</span>`;
   logAct("فتح تتبع أصناف التركيز");
   render();

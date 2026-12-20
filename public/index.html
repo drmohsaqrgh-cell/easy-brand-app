@@ -144,7 +144,7 @@ function showHome(s) {
   if (["cust", "cust_an", "cust_pts"].some(m => s.can(m))) t.push(tile("customers.html", "cust", "مبيعات العملاء والنقاط", "ابحث بالرقم أو الاسم: مشتريات العميل في كل الفروع ونقاطه، وتحليلات العملاء"));
   if (s.can("inventory")) t.push(tile("inventory.html", "inv", "المخزون والنواقص", "النواقص والرواكد والتنبيهات الذكية للفروع"));
   if (s.can("count")) t.push(tile("count.html", "count", "جرد الأصناف", "المباع والرصيد خلال 12 شهرًا لقائمة أو مورد"));
-  if (s.can("count")) t.push(tile("focus.html", "target", "تتبع أصناف التركيز", "Item Focus Tracker · متابعة بيع وحركة أصناف مختارة لكل فرع وفترة زمنية"));
+  if (s.can("count") || s.can("focus")) t.push(tile("focus.html", "target", "تتبع أصناف التركيز", "Item Focus Tracker · متابعة بيع وحركة أصناف مختارة لكل فرع وفترة زمنية"));
   if (s.can("reports")) t.push(tile("reports.html", "rep", "التقارير", "تقارير إضافية من ICP حسب صلاحياتك"));
   if (s.can("transfers")) t.push(tile("inventory.html?s=trans", "trans", "تحويلات الفروع", "الطلبات اليومية، الاقتراحات، العاجلة، وسجل السيستم"));
   if (s.can("attendance")) t.push(tile("attendance.html", "att", "تسجيل الدوام", "الحضور والانصراف بالموقع"));
