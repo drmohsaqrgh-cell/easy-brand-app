@@ -68,7 +68,7 @@ details.emp>summary b{font-size:16px}details.emp[open]>summary{border-bottom:1px
 // Owner-only payroll. There is deliberately no permission item for it in auth.js / users.html (owner's decision 2026-12-22):
 // the server rules (firestore.rules «payroll») let only the owner's verified account read or write it.
 import { getSession } from "./auth.js";
-import { db, fs } from "./common.js";
+import { db, fs, ADMIN_EMAIL } from "./common.js";
 import { compute, attendance, pairPunches, salesRows, readAttendance, readPayrollSheet, DEFAULTS, norm, r2 } from "./payroll-calc.js";
 import { slipModel, drawSlip, mName } from "./payslip.js";
 import { meAdmin } from "./me-admin.js";
@@ -114,10 +114,10 @@ const beMe = DEMO ? demoBackend() : {
   async createAuth(email, pw) {
     const A = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"), U = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"), { firebaseConfig } = await import("./firebase-config.js");
     const app = A.initializeApp(firebaseConfig, "me-" + Date.now());
-    try { const a = U.initializeAuth(app, { persistence: U.inMemoryPersistence }), c = await U.createUserWithEmailAndPassword(a, email, pw); await U.signOut(a); return c.user.uid; } finally { A.deleteApp(app).catch(() => {}); }
+    try { const a = U.initializeAuth(app, { persistence: U.inMemoryPersistence }), c = await U.createUserWithEmailAndPassword(a, email, pw); a.languageCode = "ar"; await U.sendEmailVerification(c.user); await U.signOut(a); return c.user.uid; } finally { A.deleteApp(app).catch(() => {}); }
   },
 };
-const ME = meAdmin({ be: beMe, loadReg: () => load("me"), regOp: async R => ["payroll/me", DEMO ? { R } : await sealed(R)] });
+const ME = meAdmin({ be: beMe, box: ADMIN_EMAIL, loadReg: () => load("me"), regOp: async R => ["payroll/me", DEMO ? { R } : await sealed(R)] });
 let MEV = null, PWB = null, MERR = "";   // the tab's view of the accounts, the one-time password box, and why the last sending failed
 async function meMonths() {
   const ids = DEMO ? Object.keys(dl()) : (await fs.getDocs(fs.collection(db, "payroll"))).docs.map(d => d.id);
@@ -268,9 +268,9 @@ const V_ = {
   me() {
     if (!MEV) { meLoad().then(draw).catch(e => { $("body").innerHTML = `<div class="card">${esc(why(e))}</div>`; }); return '<div class="card">جارٍ تحميل الحسابات…</div>'; }
     const list = [...SET.emps.filter(e => !e.off || MEV.R[e.id]), ...Object.keys(MEV.R).filter(id => !SET.emps.some(e => e.id === id)).map(id => ({ id, name: MEV.R[id].names[0], gone: true }))], when = t => { const d = t && (t.toDate ? t.toDate() : new Date(t)); return d ? d.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : ""; };
-    return `${PWB ? `<div class="card" role="status" style="border:2px solid var(--ok)"><h2>سلّم هذه البيانات لـ ${esc(PWB.name)} وحده</h2><p class="mute small">كلمة المرور المؤقتة تظهر الآن فقط. عند أول دخول يطلب منه البرنامج كلمة مرور من عنده قبل أن يرى أي شيء.</p><div class="flds"><div class="fld">اسم المستخدم<b class="num" style="font-size:19px;color:var(--ink)">${esc(PWB.user)}</b></div><div class="fld">كلمة المرور المؤقتة<b class="num" style="font-size:19px;color:var(--ink);user-select:all">${esc(PWB.pw)}</b></div></div><div class="row" style="margin-top:10px"><button class="btn pri" data-a="mecp">نسخ الرسالة</button><button class="btn sec" data-a="mehide">إخفاء</button></div></div>` : ""}
+    return `${PWB ? `<div class="card" role="status" style="border:2px solid var(--ok)"><h2>سلّم هذه البيانات لـ ${esc(PWB.name)} وحده</h2><p class="mute small">كلمة المرور المؤقتة تظهر الآن فقط. عند أول دخول يطلب منه البرنامج كلمة مرور من عنده، ثم يربط تطبيق Google Authenticator بجواله.</p><div class="warn"><b>خطوة عليك الآن:</b> وصلتك رسالة على بريدك فيها رابط تأكيد حساب <span class="num">${esc(PWB.user)}</span>. افتحها واضغط الرابط، وبدونه لا يستطيع الصيدلي الدخول. إن لم تجدها فابحث في الرسائل غير المرغوبة.</div><div class="flds"><div class="fld">اسم المستخدم<b class="num" style="font-size:19px;color:var(--ink)">${esc(PWB.user)}</b></div><div class="fld">كلمة المرور المؤقتة<b class="num" style="font-size:19px;color:var(--ink);user-select:all">${esc(PWB.pw)}</b></div></div><div class="row" style="margin-top:10px"><button class="btn pri" data-a="mecp">نسخ الرسالة</button><button class="btn sec" data-a="mehide">إخفاء</button></div></div>` : ""}
      ${MERR ? `<div class="warn">آخر إرسال للقسائم لم يكتمل: ${esc(MERR)} <button class="btn sec" data-a="mesync">إعادة الإرسال</button></div>` : ""}
-     <div class="card"><h2>حسابات الصيادلة في «ملفي»</h2><p class="mute small">كل صيدلي يدخل «ملفي» باسمه وكلمة مروره ويرى قسائمه هو فقط. القسيمة تصله تلقائيًا بعد «اعتماد وإقفال الشهر». إذا أعدت فتح شهر تختفي قسيمته عنده ويظهر له «قيد المراجعة» حتى تعتمده من جديد.</p>
+     <div class="card"><h2>حسابات الصيادلة في «ملفي»</h2><p class="mute small">كل صيدلي يدخل «ملفي» باسمه وكلمة مروره وكود من Google Authenticator على جواله، ويرى قسائمه هو فقط. لو نسي كلمة المرور أو تغيّر جواله أو ضاع اضغط «كلمة مرور جديدة». القسيمة تصله تلقائيًا بعد «اعتماد وإقفال الشهر». إذا أعدت فتح شهر تختفي قسيمته عنده ويظهر له «قيد المراجعة» حتى تعتمده من جديد.</p>
      <div class="scroll"><table class="stack"><thead><tr><th>الصيدلي</th><th>اسم المستخدم</th><th>الحالة</th><th>القسائم المرسلة</th><th></th></tr></thead><tbody>${list.map(e => {
       const a = MEV.R[e.id], u = MEV.st[e.id], sent = a ? Object.keys(a.sent).filter(m => a.sent[m] !== "r").sort().reverse() : [], diff = a && !e.gone && !a.names.some(n => norm(n) === norm(e.name));
       if (!a) return `<tr><td data-l="">${esc(e.name)}</td>${td("اسم المستخدم", `<input class="w" style="direction:ltr" data-meu="${esc(e.id)}" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="اسم المستخدم لـ ${esc(e.name)}" placeholder="بالإنجليزي" value="${esc(/^[a-z0-9][a-z0-9_-]{1,29}$/i.test(e.user || "") ? e.user.toLowerCase() : e.code ? "ph" + e.code : "")}">`, "")}${td("الحالة", '<span class="mute">بدون حساب</span>', "")}${td("القسائم المرسلة", "-", "")}<td data-l=""><button class="btn pri" data-a="menew" data-id="${esc(e.id)}">إنشاء حساب</button></td></tr>`;
@@ -380,14 +380,14 @@ const ACT = {
     try { const r = await meAct(() => ME.open(e, i.value)); PWB = { ...r, name: e.name }; draw(); scrollTo(0, 0); } catch (x) { toast(meWhy(x)); }
   },
   async mereset(b) {
-    const a = (await ME.reg())[b.dataset.id]; if (!confirm(`كلمة مرور مؤقتة جديدة لـ ${a.names[0]}؟ القديمة تتوقف فورًا، وقسائمه تبقى كما هي.`)) return;
+    const a = (await ME.reg())[b.dataset.id]; if (!confirm(`كلمة مرور مؤقتة جديدة لـ ${a.names[0]}؟ القديمة تتوقف فورًا، ويربط جواله من جديد، وقسائمه تبقى كما هي.`)) return;
     try { const r = await meAct(() => ME.open({ id: b.dataset.id }, "")); PWB = { ...r, name: a.names[0] }; draw(); scrollTo(0, 0); } catch (x) { toast(meWhy(x)); }
   },
   async metog(b) { const a = (await ME.reg())[b.dataset.id]; if (a.active && !confirm(`إيقاف حساب ${a.names[0]}؟ لن يستطيع فتح «ملفي» حتى تعيد تفعيله.`)) return; await meAct(() => ME.setActive(b.dataset.id, !a.active)); },
   async mesame(b) { const e = SET.emps.find(x => x.id === b.dataset.id), a = (await ME.reg())[e.id]; if (confirm(`هل «${e.name}» هو نفسه «${a.names[0]}»؟ لو شخص مختلف اختر إلغاء، حتى لا يرى قسائم غيره.`)) await meAct(() => ME.samePerson(e)); },
   async mesync() { try { const n = await meSync(); toast(n ? `تم إرسال ${n} قسيمة.` : "كل القسائم مرسلة."); } finally { draw(); } },
   mehide() { PWB = null; draw(); },
-  async mecp(b) { try { await navigator.clipboard.writeText(`حسابك في «ملفي» لبرنامج ايزي براند\nالرابط: ${location.origin}/me.html\nاسم المستخدم: ${PWB.user}\nكلمة المرور المؤقتة: ${PWB.pw}\nأول ما تدخل اكتب كلمة مرور جديدة خاصة بك.`); toast("تم النسخ."); } catch (e) { toast("انسخها يدويًا."); } },
+  async mecp(b) { try { await navigator.clipboard.writeText(`حسابك في «ملفي» لبرنامج ايزي براند\nالرابط: ${location.origin}/me.html\nاسم المستخدم: ${PWB.user}\nكلمة المرور المؤقتة: ${PWB.pw}\nأول ما تدخل اكتب كلمة مرور جديدة خاصة بك، ثم اربط تطبيق Google Authenticator من الخطوات على الشاشة.`); toast("تم النسخ."); } catch (e) { toast("انسخها يدويًا."); } },
   aadd() { (M.admins ||= []).push({ name: "", total: 0, ded: 0, contract: 0 }); changed(); }, adel(b) { M.admins.splice(+b.dataset.i, 1); admins(); changed(); },
   eadd() { SET.emps.push({ id: "e" + Date.now().toString(36), name: "صيدلي جديد", code: "", user: "", br: (R.branches[0] || {}).name || "", basic: 0, housing: 0, h4: 0, adm: 0, contract: 0 }); changed("set"); },
   off(b) { const e = SET.emps[+b.dataset.i]; e.off = !e.off; changed("set"); },

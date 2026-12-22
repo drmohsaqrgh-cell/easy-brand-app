@@ -19,7 +19,9 @@ export function genPw() {   // no look-alike letters; retried until it has both 
   while (v.length < 12) { const x = rnd(1)[0]; if (x < 256 - 256 % a.length) v.push(a[x % a.length]); }
   const p = v.join(""); return pwOk(p) ? p : genPw();
 }
-export const memail = u => `${u}.${[...rnd(5)].map(x => x.toString(16).padStart(2, "0")).join("")}@me.easy-brand-pharmacy.app`;
+// The sign-in service accepts a second step (the code) only for a confirmed e-mail. The address is the owner's own mailbox with a tag
+// for the account, so he confirms it himself, no pharmacist's e-mail is registered anywhere, and a reset always gets a new address.
+export const memail = (u, box) => { const [a, b] = box.split("@"); return `${a}+eb-${u}-${[...rnd(3)].map(x => x.toString(16).padStart(2, "0")).join("")}@${b}`; };
 
 // one slow derivation, two independent halves: the first signs in, the second opens the file key.
 // The password itself never leaves the browser, and the sign-in service never learns the half that decrypts.
@@ -48,8 +50,10 @@ export function demoBackend() {
     async list(c) { return Object.entries(ld().d).filter(([p]) => p.startsWith(c + "/")).map(([p, d]) => ({ id: p.slice(c.length + 1), ...d })); },
     async commit(ops) { const x = ld(); for (const [p, d, merge] of ops) d ? x.d[p] = merge ? { ...x.d[p], ...d } : d : delete x.d[p]; sv(x); },
     async createAuth(email, pw) { const x = ld(), uid = "m" + to64(rnd(6)).replace(/\W/g, ""); x.a[email] = { pw, uid }; sv(x); return uid; },
-    async signIn(email, pw) { const a = ld().a[email]; if (!a || a.pw !== pw) throw Object.assign(new Error("x"), { code: "auth/invalid-credential" }); me = email; return a.uid; },
+    async signIn(email, pw) { const a = ld().a[email]; if (!a || a.pw !== pw) throw Object.assign(new Error("x"), { code: "auth/invalid-credential" }); me = email; return { uid: a.uid, ok: true, code: true }; },
     async updatePw(pw) { const x = ld(); x.a[me].pw = pw; sv(x); },
     async signOut() { me = null; },
+    async keep() {},
+    async current() { return null; },
   };
 }

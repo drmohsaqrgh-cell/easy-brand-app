@@ -4,8 +4,8 @@ import { rnd, to64, b64, derive, wrapKey, sealDoc, memail, genPw, cleanUser, use
 import { slipModel } from "./payslip.js";
 import { norm } from "./payroll-calc.js";
 
-// be: get / commit / createAuth / now. loadReg(): the accounts list. regOp(list): the write that saves it, for the same commit.
-export function meAdmin({ be, loadReg, regOp }) {
+// be: get / commit / createAuth / now. loadReg(): the accounts list. box: the owner's mailbox (see memail). regOp(list): the write that saves it, for the same commit.
+export function meAdmin({ be, box, loadReg, regOp }) {
   const reg = async () => (await loadReg()) || {};
   // the owner's actions run one after another, so two of them never save the accounts list over each other
   let q = Promise.resolve(); const turn = fn => { const r = q.then(fn); q = r.catch(() => {}); return r; };
@@ -17,7 +17,7 @@ export function meAdmin({ be, loadReg, regOp }) {
       if (!userOk(u)) throw new Error("اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من حرفين إلى 30.");
       if (u === "admin" || await be.get("me_logins/" + u) || await be.get("logins/" + u)) throw new Error("اسم المستخدم مستخدم من قبل.");
     }
-    const pw = genPw(), email = memail(u), d = await derive(u, pw), raw = old ? b64(old.key) : rnd(32);
+    const pw = genPw(), email = memail(u, box), d = await derive(u, pw), raw = old ? b64(old.key) : rnd(32);
     const pid = old ? old.pid : [...rnd(12)].map(x => x.toString(16).padStart(2, "0")).join("");
     const uid = await be.createAuth(email, d.auth);
     R[emp.id] = { ...(old || { pid, user: u, key: to64(raw), names: [emp.name], sent: {} }), uid, active: true, at: new Date().toISOString() };
