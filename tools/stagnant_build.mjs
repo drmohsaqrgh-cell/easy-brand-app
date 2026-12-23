@@ -68,6 +68,9 @@ export function buildStagnant(T, dataTime) {
     // purchase rows of the item, newest first. c = cost per box before VAT; free goods share the cost of the nearest paid purchase from the same supplier
     const all = (BUY.get(i) || []).map(r => ({ b: r.batch, d: ds(r.d), sup: r.sup, code: r.code, si: String(r.supinv || '').trim(), j: place(r.br), q: (f(r.q) + f(r.bonus)) / u, fr: f(r.bonus) / u,
       net: f(r.net) * (f(r.hnet) > 0 ? 1 - Math.min(1, f(r.addd) / f(r.hnet)) : 1), own: own.has(r.sup) })).filter(r => r.q > 0).sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : 0));
+    // typing slip in ICP: boxes entered as single tablets / ampoules, so one tablet "costs" a whole box. Only when the box then costs far more than its public price and dividing puts it right
+    const pub = f(it.big_price), slip = c => u > 1 && pub > 0 && c > pub * 1.8 && c / u <= pub * 1.2;
+    for (const r of all) if (slip(r.net / r.q)) { r.q *= u; r.fr *= u; }
     const real = all.filter(r => !r.own), paid = real.filter(r => r.net > 0.005), free = real.filter(r => r.net <= 0.005);
     for (const p of paid) p.xq = p.q;
     for (const r of free) { r.fr = r.q; const p = paid.filter(p => p.sup === r.sup && Math.abs(day(p.d) - day(r.d)) <= BONUS_DAYS).sort((x, y) => Math.abs(day(x.d) - day(r.d)) - Math.abs(day(y.d) - day(r.d)))[0]; if (p) { p.xq += r.q; r.p = p; } }
@@ -106,7 +109,7 @@ export function buildStagnant(T, dataTime) {
       for (const r of real) if (r.j === j) { a = min(a, r.d); z = max(z, r.d); bIn.set(r.b, max(bIn.get(r.b) || '', r.d)); }
       const opening = mine.some(x => !bIn.has(x.b));                      // stock here with no receipt: it was here before the records, so the first arrival is unknown
       const m = new Map();
-      for (const x of mine) { const n = batch(x), p = f(x.r.batch_price) > 0 ? f(x.r.batch_price) * u / (unit.get(x.r.batch_unit) || 1) : f(it.big_price) || f(it.small_price) * u, o = m.get(n); if (o) o[1] = r3(o[1] + x.q / u); else m.set(n, [n, r3(x.q / u), r2(p), bIn.get(x.b) || '']); }
+      for (const x of mine) { const n = batch(x), raw = f(x.r.batch_price) > 0 ? f(x.r.batch_price) * u / (unit.get(x.r.batch_unit) || 1) : pub || f(it.small_price) * u, p = slip(raw) ? raw / u : raw, o = m.get(n); if (o) o[1] = r3(o[1] + x.q / u); else m.set(n, [n, r3(x.q / u), r2(p), bIn.get(x.b) || '']); }
       ps.push([j, s, last, opening ? '' : a, z, [...m.values()]]);
     }
     const pu = new Map(); for (const r of real) if (r.d > monthsBack(today, 24)) { const key = r.d + '|' + r.sup, o = pu.get(key) || [r.d, useSup(r.sup), 0, 0]; o[2] += r.q; o[3] += r.c * r.q; pu.set(key, o); }
