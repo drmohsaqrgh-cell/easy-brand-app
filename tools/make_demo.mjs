@@ -386,3 +386,6 @@ console.log('demo written to', OUT, fs.readdirSync(OUT).join(' '));
 await import('./make_demo_pricing.mjs');
 // «حصر الرواكد والأوفر ستوك»
 await import('./make_demo_stagnant.mjs');
+
+// «تقرير المشتريات» (its own generator too)
+await import('./make_demo_purreport.mjs');
