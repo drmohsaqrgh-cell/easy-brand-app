@@ -65,3 +65,17 @@ export function verdict(bought, sold) {
   if (Math.abs(bought - sold) < 100 || (sold > 0 && Math.abs(bought / sold - 1) <= .15)) return "even";
   return bought > sold ? "over" : "under";
 }
+// the invoice of the report (D) and its item lines in the detail (P): same date, supplier and ICP number; when ICP repeats a number, the closest value
+// -> { lines: Map(D row -> P row), head: Map(P row -> D row) }
+export function pair(D, P) {
+  const lines = new Map(), head = new Map();
+  for (const k of ["inv", "ret"]) {
+    const m = new Map(), key = r => r[0] + "|" + r[2] + "|" + r[3];
+    for (const r of D[k]) { const a = m.get(key(r)); if (a) a.push(r); else m.set(key(r), [r]); }
+    for (const p of P[k]) {
+      const v = p[4].reduce((t, l) => t + l[2] - l[3], 0), r = (m.get(key(p)) || []).filter(x => !lines.has(x)).sort((a, b) => Math.abs(a[6] - v) - Math.abs(b[6] - v))[0];
+      if (r) { lines.set(r, p); head.set(p, r); }
+    }
+  }
+  return { lines, head };
+}
