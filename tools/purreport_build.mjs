@@ -21,14 +21,17 @@ export function buildReport(T, dataTime) {
     for (const h of heads) {
       const name = names.get(h.sup) || '';
       const ls = by.get(h.id) || [], net = ls.reduce((s, l) => s + f(l.gross) - f(l.disc), 0);
-      if (OWN.test(name) && net < 0.01) { opening++; continue; }
+      if (OWN.test(name) && net < 0.01 && f(h.net) < 0.01) { opening++; continue; }
       sup[h.sup] = name || 'مورد ' + h.sup;
       const k = net > 0 ? Math.min(1, f(h.addd) / net) : 0;               // the discount on the whole invoice, shared over its lines by value
       const m = new Map();
       for (const l of ls) {
-        const c = cat(l.agent), o = m.get(c) || [c, 0, 0, 0, 0, 0], g = f(l.gross), d = f(l.disc);
-        o[1] += f(l.n); o[2] += g; o[3] += d + (g - d) * k; o[4] += f(l.vat); o[5] += f(l.free); m.set(c, o);
+        const c = cat(l.agent), o = m.get(c) || [c, 0, 0, 0, 0, 0], g = f(l.gross), d = f(l.disc), b = f(l.bonus);   // b: free units on the same line, not in its value
+        o[1] += f(l.n); o[2] += g + b; o[3] += d + (g - d) * k + b; o[4] += f(l.vat); o[5] += f(l.free) + b; m.set(c, o);
       }
+      // a few old invoices (until 2025) have lines that do not add up to the invoice: the difference is kept apart, so the totals are always ICP's own
+      const all = [...m.values()], dn = f(h.net) - all.reduce((t, o) => t + o[2] - o[3], 0), dv = f(h.total) - f(h.net) - all.reduce((t, o) => t + o[4], 0);
+      if (Math.abs(dn) > 1 || Math.abs(dv) > 1) { const c = cat(''), o = m.get(c) || [c, 0, 0, 0, 0, 0]; o[2] += dn; o[4] += dv; m.set(c, o); }
       out.push([h.d, String(h.cd || '').slice(0, 10), h.sup, h.code, String(h.supinv || '').trim(), h.br, r2(f(h.net)), r2(f(h.total)), [...m.values()].map(o => o.map(r2))]);
     }
     return out.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));

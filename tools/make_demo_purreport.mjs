@@ -18,7 +18,7 @@ const T = { agents: [['1', 'دواء'], ['2', 'تجميل'], ['3', 'مستلزم
   suppliers: [...SUP.map((s, i) => ({ SupplierId: String(i + 1), SupplierName: s[0] })), { SupplierId: '99', SupplierName: 'EASY BRAND' }], invoices: [], invoiceCats: [], returns: [], returnCats: [], sales: [], salesReturns: [] };
 const doc = (heads, cats, id, k, back, free) => {
   const [, ag, disc] = SUP[k]; let gross = 0, dis = 0, vat = 0;
-  for (const a of new Set(ag)) { const g = ri(300, heads === T.returns ? 1500 : 9000), d = free ? g : g * (disc + ri(-6, 6)) / 100, v = (g - d) * VAT[a]; gross += g; dis += d; vat += v; cats.push({ id, agent: a, n: String(ri(2, 30)), gross: s2(g), disc: s2(d), vat: s2(v), free: s2(free ? g : 0) }); }
+  for (const a of new Set(ag)) { const g = ri(300, heads === T.returns ? 1500 : 9000), d = free ? g : g * (disc + ri(-6, 6)) / 100, v = (g - d) * VAT[a]; gross += g; dis += d; vat += v; cats.push({ id, agent: a, n: String(ri(2, 30)), bonus: '0', gross: s2(g), disc: s2(d), vat: s2(v), free: s2(free ? g : 0) }); }
   heads.push({ id, code: id.replace(/\D/g, ''), supinv: String(ri(10000, 99999)), d: add(back), cd: add(Math.max(0, back - pick([0, 0, 1, 2]))) + ' 12:00', sup: String(k + 1), br: '49', gross: s2(gross), disc: s2(dis), addd: '0', net: s2(gross - dis), vat: s2(vat), total: s2(gross - dis + vat) });
 };
 for (let b = 0, n = 1000; b < 400; b++) {
