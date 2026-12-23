@@ -181,7 +181,7 @@ async function loadDetail() {
   if (P || P_ST === "wait") return;
   P_ST = "wait";
   try { P = await unlock(S.keys, S.uid, "pud"); P_ST = P ? "" : "none"; } catch (e) { P_ST = "none"; }
-  if (U.cat >= 0) { const y = scrollY; render(); scrollTo(0, y); }
+  if (U.cat >= 0) { const y = scrollY; render(); scrollTo(0, y); toDrill(); }
 }
 function drill() {
   if (!P) return { rows: [] };
@@ -209,7 +209,7 @@ function drillCard() {
    ${cell("صافي الشراء", N(n0(bought(x)), bought(x) < 0 ? "neg" : "") + (x.ret.n ? `<br><small class="mute">بعد مرتجع <span class="num">${n0(val(x.ret))}</span></small>` : ""))}${cell("متوسط الخصم", `<span class="num">${pc(discount(x.buy))}</span>`)}${cell("البيع", N(n0(sale$(x))))}${cell("تكلفة اللي اتباع", N(n0(soldC(x))))}${cell("الفرق", N(signed(gap(x))) + "<br>" + tag(x))}<div class="bars">${bar(bought(x), "b1", "صافي الشراء")}${bar(soldC(x), "b2", "تكلفة اللي اتباع")}</div>`;
   return `<div class="card" id="drill">${crumb}<h2>${lvl ? `شركات ${esc(name)}` : `أصناف ${esc(P.co[U.co])}`} <span class="mute num" style="font-size:15px">${n0(rows.length)}</span></h2>
    ${U.from < P.from ? `<div class="miss">تفاصيل الشركات والأصناف متاحة من <span class="num">${P.from}</span>، فأرقام القسم ده من التاريخ ده بس.</div>` : ""}
-   ${over || under ? `<div class="hint">${over ? `أكتر شراء زيادة عن البيع: <b>${esc(over.name)}</b>، اشتريت بـ ${N(n0(bought(over)))} واللي اتباع تكلفته ${N(n0(soldC(over)))}.` : ""}${over && under ? "<br>" : ""}${under ? `أكتر بيع زيادة عن الشراء: <b>${esc(under.name)}</b>، اتباع بتكلفة ${N(n0(soldC(under)))} واشتريت بـ ${N(n0(bought(under)))}.` : ""}</div>` : ""}
+   ${over || under ? `<div class="hint">${over ? `أكتر شراء زيادة عن البيع: <b>${esc(over.name)}</b>، اشتريت بـ ${N(n0(bought(over)))} واللي اتباع تكلفته ${N(n0(soldC(over)))}.` : ""}${over && under ? "<br>" : ""}${under ? `أكتر بيع زيادة عن الشراء: <b>${esc(under.name)}</b>، اتباع بتكلفة ${N(n0(soldC(under)))} ${Math.round(bought(under)) > 0 ? `واشتريت بـ ${N(n0(bought(under)))}` : under.buy.n ? "ومرتجعه أكبر من شرائه" : "ومفيش شراء في الفترة"}.` : ""}</div>` : ""}
    <div class="presets noprint" style="margin:0 0 12px">${Object.entries(DS).map(([k, t]) => `<button class="chip" type="button" data-ds="${k}" aria-pressed="${U.dsort === k}">${t}</button>`).join("")}${brands.length > 1 ? `<span class="sepv"></span>${brands.map(b => `<button class="chip" type="button" data-br="${esc(b)}" aria-pressed="${U.brand === b}">${esc(b)}</button>`).join("")}` : ""}</div>
    <div class="lg"><span><i class="b1"></i>صافي الشراء</span><span><i class="b2"></i>تكلفة اللي اتباع</span></div>
    ${rows.length ? `<div class="dg sh"><div>${lvl ? "الشركة" : "الصنف"}</div><div>صافي الشراء</div><div>متوسط الخصم</div><div>البيع</div><div>تكلفة اللي اتباع</div><div>الفرق</div><div>المقارنة</div></div>
