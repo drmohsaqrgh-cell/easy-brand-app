@@ -384,3 +384,5 @@ console.log('demo written to', OUT, fs.readdirSync(OUT).join(' '));
 
 // «مراجعة التسعير» (its own generator, so it can also be rebuilt alone)
 await import('./make_demo_pricing.mjs');
+// «حصر الرواكد والأوفر ستوك»
+await import('./make_demo_stagnant.mjs');
