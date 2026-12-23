@@ -58,12 +58,14 @@ export function buildReport(T, dataTime) {
     sup[r.sup] ||= names.get(r.sup) || 'مورد ' + r.sup;
     return [r.d, r.sup, kindOf(r.txt || ''), r2(a), String(r.txt || '').trim(), r.k + r.code, t > 0 ? [...w].filter(x => x[1] > 0).map(([c, v]) => [c, a * v / t]) : [[cat(''), a]]];
   }).sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  // sales of each supplier: the batch sold -> the purchase invoices it came in on; a batch bought from several suppliers is split by pieces (`est`)
+  // sales of each supplier: the batch sold -> the purchase invoices it came in on; a batch bought from several suppliers
+  // is split by the pieces bought up to the day of the sale (`est`)
   const from = new Map();
-  for (const r of T.batchBuy || []) { const q = f(r.q); if (q <= 0 || OWN.test(names.get(r.sup) || '')) continue; const o = from.get(r.b) || new Map(); o.set(r.sup, (o.get(r.sup) || 0) + q); from.set(r.b, o); }
+  for (const r of T.batchBuy || []) { const q = f(r.q); if (q <= 0 || OWN.test(names.get(r.sup) || '')) continue; const a = from.get(r.b); if (a) a.push([r.d || '', r.sup, q]); else from.set(r.b, [[r.d || '', r.sup, q]]); }
+  const split = (b, d) => { const a = from.get(b); if (!a) return null; const old = a.filter(x => x[0] <= d), w = new Map(); for (const [, s, q] of old.length ? old : a) w.set(s, (w.get(s) || 0) + q); return w; };
   const ss = new Map();
   for (const [rows, sign] of [[T.batchSales || [], 1], [T.batchReturns || [], -1]]) for (const r of rows) {
-    const w = from.get(r.b), t = w ? [...w.values()].reduce((a, b) => a + b, 0) : 0, c = cat(r.agent);
+    const w = split(r.b, r.d), t = w ? [...w.values()].reduce((a, b) => a + b, 0) : 0, c = cat(r.agent);
     for (const [s, q] of w ? w : [['', 1]]) {
       const x = sign * (w ? q / t : 1), k = r.d + '|' + s + '|' + c, o = ss.get(k) || [r.d, s, c, 0, 0, 0, 0, 0];
       if (s) sup[s] ||= names.get(s) || 'مورد ' + s;
