@@ -88,7 +88,7 @@ export function buildFlow(T, dataTime, from) {
   // names, companies and brands: exactly the rules of the purchases report
   if (!cats.includes(OTHER)) cats.push(OTHER);
   const zero = ids.map(i => ({ d: from, item: i, q: '0', net: '0', vat: '0', cost: '0', unc: '0' }));
-  const X = buildDetail({ ...T, invoices: [], returns: [], lines: [], retLines: [], itemSales: zero, itemReturns: [] }, { data_time: dataTime, cats }, from);
+  const X = buildDetail({ ...T, invoices: [], returns: [], lines: [], retLines: [], itemSales: zero, itemReturns: [] }, { data_time: dataTime, cats, ded: [], comp: [], back: [] }, from);
   const base = { data_time: dataTime, from };
   return { data: { ...base, cats, places, shops: SHOPS, wh: WH, dmg: DMG, sup, docs, sales }, detail: { ...base, it: X.it.map(t => t.slice(0, 6)), co: X.co, bl, lines, sales: isales } };
 }
