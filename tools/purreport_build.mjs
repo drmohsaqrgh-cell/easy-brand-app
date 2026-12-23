@@ -63,6 +63,7 @@ const BRANDS = [
   [/\bbioderma?\b|\bsebium\b|بيوديرما/i, 'بيوديرما', ''], [/\buriage\b/i, 'يورياج', ''], [/\bmeraki\b/i, 'ميراكي', ''], [/\bremedi\b/i, 'ريميدي', ''], [/mothernest/i, 'مذرنست', ''], [/curaprox/i, 'كيورابروكس', ''], [/sensodyne?|سنسوداين/i, 'هاليون', 'سنسوداين'], [/بارودونتكس|بارودنتكس|parodontax/i, 'هاليون', 'بارودونتكس'],
   [/\bdurex\b|ديوركس/i, 'ريكيت', 'ديوركس'], [/\bveet\b/i, 'ريكيت', 'فيت'], [/\bbaby\s*soft\b/i, 'بيبي سوفت', ''], [/\bbaby\s*zone\b/i, 'بيبي زون', ''], [/pigeon/i, 'بيجون', ''], [/\bavent\b|افنت/i, 'افنت', ''], [/louis\s*widmer/i, 'لويس ويدمر', ''], [/\bq\s*derm\b/i, 'كيو ديرم', ''], [/\bbeauty\s*derm\b/i, 'بيوتي ديرم', ''],
   [/accu[\s-]*chek/i, 'اكيو تشيك', ''], [/\bcontour\b/i, 'كونتور', ''], [/\bbraun\b/i, 'براون', ''], [/\bomron\b/i, 'اومرون', ''], [/\bluxor\b/i, 'لوكسور', ''], [/عسل\s*ابو\s*نايف/, 'ابو نايف', ''],
+  [/نابكو|\bnapco\b/i, 'نابكو', ''], [/\bfine company\b/i, 'فاين', ''], [/\bnan milk\b/i, 'نستله', 'نان'],
 ];
 const CASH = /نقدي|كاش|easy\s*brand/i;                                    // cash purchases and opening stock never name a company
 
@@ -79,8 +80,9 @@ export function buildDetail(T, base, from) {
   const company = n => { let i = co.indexOf(n); if (i < 0) i = co.push(n) - 1; return i; };
   const item = id => {
     if (ix.has(id)) return ix.get(id);
-    const r = IT.get(id) || {}, n = String(r.ItemNameEn || r.ItemName || 'صنف ' + id).trim(), all = n + ' ' + (r.ItemName || ''), b = BRANDS.find(x => x[0].test(all)), mf = MF.get(r.ManufactureCompanyId), s = main.get(id);
-    const [c, br, src] = b ? [b[1], b[2], 0] : mf ? [mf, '', 1] : s ? [s[0].replace(/\s*\(.*$/, '') || s[0], '', 2] : ['غير محددة', '', 2];
+    const r = IT.get(id) || {}, n = String(r.ItemNameEn || r.ItemName || 'صنف ' + id).trim(), all = n + ' ' + (r.ItemName || ''), known = t => BRANDS.find(x => x[0].test(t)), b = known(all), mf = MF.get(r.ManufactureCompanyId), s = main.get(id);
+    const m = b ? null : known(mf || (s ? s[0] : ''));                    // the same company under its ICP or supplier name
+    const [c, br, src] = b ? [b[1], b[2], 0] : m ? [m[1], '', 1] : mf ? [mf, '', 1] : s ? [s[0].replace(/\s*\(.*$/, '') || s[0], '', 2] : ['غير محددة', '', 2];
     const a = agent.get(r.AgentId) || 'بدون تصنيف', k = base.cats.indexOf(a), i = it.push([r.ItemCode || '', n, k < 0 ? base.cats.indexOf('بدون تصنيف') : k, company(c), br, src, f(r.small_cost), 0]) - 1;
     sales.push([]); cost.push([0, 0, 0]); ix.set(id, i); return i;
   };
