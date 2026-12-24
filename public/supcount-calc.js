@@ -3,6 +3,7 @@
 //       items: [[code, name, category, pieces per box, VAT % | null]],
 //       bt: [[item, batch no., expiry, price per box before VAT, buy [day, supplier, pieces, ...], [pieces now per branch], mv [day, branch, sold, returned, net movement, ...], sent back to him [day, supplier, pieces, ...], {supplier: cost per box}]],
 //       pret: [[item, supplier, day, pieces]] }      day = days after `from` (purchases may be before it: negative); quantities in pieces
+//       pay (cost only): see `account`
 //       lots (cost only): [[item, supplier, [day, paid pieces, their value before VAT, free pieces (bonus, or an invoice line that cost nothing), ...]]], only items he ever sent free pieces of
 // A batch number bought from more than one supplier cannot be told apart on the shelf: it is split by the pieces bought from each
 // up to that day, as in the purchases report (`shared`, shown as «تقديري»).
@@ -48,6 +49,7 @@ function timeline(b, cons) {
 
 // one supplier's part of one batch, in boxes; bs = branches counted, a..e = first and last day of the period
 function part(D, b, s, bs, a, e, tl) {
+  const y0 = dn(D.to) - dn(D.from) - 365;   // `year` = the last 12 months, however old the data is
   const ratio = D.items[b[0]][3] || 1, buy = b[4], mv = b[6], one = suppliersOf(buy).length < 2, w = d => one ? 1 : share(buy, s, d);
   let now = 0, after = 0, inPer = 0, sold = 0, ret = 0, pSold = 0, bought = 0, year = 0, last = null;
   for (const j of bs) now += b[5][j] || 0;
@@ -55,7 +57,7 @@ function part(D, b, s, bs, a, e, tl) {
     const d = mv[k]; if (!bs.includes(mv[k + 1])) continue;
     if (d > e) after += mv[k + 4]; else if (d >= a) { inPer += mv[k + 4]; const x = w(d); pSold += (mv[k + 2] - mv[k + 3]) * x; sold += mv[k + 2] * (tl ? tl.sale(s, d) : x); ret += mv[k + 3] * (tl ? tl.ret(s, d) : x); }
   }
-  for (let k = 0; k < buy.length; k += 3) if (buy[k + 1] === s) { if (buy[k] >= a && buy[k] <= e) bought += buy[k + 2]; if (buy[k] >= 0) year += buy[k + 2]; if (last === null || buy[k] > last) last = buy[k]; }
+  for (let k = 0; k < buy.length; k += 3) if (buy[k + 1] === s) { if (buy[k] >= a && buy[k] <= e) bought += buy[k + 2]; if (buy[k] >= y0) year += buy[k + 2]; if (last === null || buy[k] > last) last = buy[k]; }
   const v = tl ? d => tl.stock(s, d) : w, close = (now - after) * v(e), open = (now - after - inPer) * v(a - 1);
   return { pSold: pSold / ratio, pClose: (now - after) * w(e) / ratio, pNow: now * w(1e9) / ratio, mixed: !!tl, open: open / ratio, close: close / ratio, now: now * v(1e9) / ratio, gross: sold / ratio, ret: ret / ratio, sold: (sold - ret) / ratio, bought: bought / ratio, year: year / ratio, last, shared: !one };
 }
@@ -158,6 +160,17 @@ export function freeIn(D, flow, d0, d1, br = -1) {
   const z = dn(D.from), a = dn(d0) - z, e = dn(d1) - z;
   return flow.map(x => { const r = { i: x.i, out: 0, free: 0, paid: 0, due: 0 }; for (const [d, j, o, f, p, v] of x.days) if (d >= a && d <= e && (br < 0 || j === br)) { r.out += o; r.free += f; r.paid += p; r.due += v; } r.over = r.out - r.free - r.paid; return r; })
     .filter(r => ["out", "free", "paid", "due"].some(k => Math.abs(r[k]) > 0.004));
+}
+// ---------- what was paid to him (owner, 2026-12-24) ----------
+// D.pay (cost only) = { supplier id: { open: owed to him when ICP started, old: goods of that time sent back to him, bal: his ICP balance today,
+//   pay: [date, riyals, ...] vouchers paid, ded: [date, riyals, ...] discounts and incentives entered in ICP } }
+// Payments go to the oldest debt first: the balance from before ICP (its goods can't be traced to him), then the goods of his invoices.
+// -> up to day d1: { all: paid, old: of it for the balance before ICP, paid: for the goods in the data, ded, list: [[date, riyals]] newest first, bal } | null
+export function account(D, s, d1) {
+  if (!D.pay) return null;
+  const a = D.pay[D.sid[s]] || { open: 0, old: 0, bal: 0, pay: [], ded: [] }, upTo = L => { const r = []; for (let k = 0; k < L.length; k += 2) if (L[k] <= d1) r.push([L[k], L[k + 1]]); return r; }, sum = L => L.reduce((t, x) => t + x[1], 0);
+  const list = upTo(a.pay), all = sum(list), old = Math.max(0, Math.min(all, a.open - a.old));
+  return { all, old, paid: all - old, ded: sum(upTo(a.ded)), list: list.reverse(), bal: a.bal };
 }
 // suppliers of the drop-down list: [index, name, number of his items], by name
 export function supplierList(D) {

@@ -1,6 +1,7 @@
 // «جرد الموردين»: turns the READ-ONLY ICP exports into the batch data of the supplier count (shape described in public/supcount-calc.js).
 // Shared by the management PC (count_app.mjs keeps a copy of this file next to it) and the demo (make_demo_supcount.mjs). No files, no network here.
 import { supplierStatus } from './stagnant_build.mjs';
+import { isDeduction } from './purreport_build.mjs';
 const f = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 const q4 = v => Math.round(v * 1e4) / 1e4, r2 = v => Math.round(v * 100) / 100;
 const DAY = 864e5, dn = s => Math.round(Date.parse(String(s).slice(0, 10) + 'T00:00:00Z') / DAY);
@@ -9,6 +10,7 @@ const OWN = /^\s*easy\s*brand/i;
 
 // T = { items: [{ id, code, name, cat, ratio (pieces per box), price (box, item card), vat }], suppliers: [{ SupplierId, SupplierName }],
 //       buy: branchflow's bf_buy (invoice lines per batch), late: purreport's pu_batchbuy (newer invoices, quantity only), pret: bf_pret, terms / types: the owner's supplier status (payment term, consignment), as in the stagnant report,
+//       ledger / invoices / preturns / payments / notices / other: purchasing's po_trs, po_invoices, po_returns, po_payments, po_notices, po_gl_other; ded: purreport's pu_ded,
 //       batches: bf_batch, liveBatches: live/inv_batches, open / moves / sales / returns: the count export WITH the batch column }
 // meta = { data_time, from, to, branches: [names], pharm: [branch ids, same order] }
 export function buildSup(T, meta) {
@@ -50,7 +52,7 @@ export function buildSup(T, meta) {
     const buy = [...o.buy].map(([k, q]) => { const [s, d] = k.split('|'); return [+d, s, q4(q)]; }).sort((a, b) => a[0] - b[0]);
     const has = new Set(buy.map(x => x[1])), back = [...o.back].map(([k, q]) => { const [s, d] = k.split('|'); return [+d, s, q4(q)]; }).filter(x => has.has(x[1])).sort((a, b) => a[0] - b[0]);
     const cur = now.map(q4);
-    if (!mv.length && cur.every(v => v === 0) && !buy.some(x => x[0] >= 0)) continue;   // nothing left of it and nothing happened in the last 12 months
+    if (!mv.length && cur.every(v => v === 0) && !buy.some(x => x[0] >= 0)) continue;   // nothing left of it and nothing happened in the days of the data
     const x = IT.get(o.item), b = BT.get(o.b), l = LIVE.get(o.b), unit = b ? f(b.ratio) || 1 : units.get(l?.batch_unit) || 1, p = f(b ? b.price : l?.batch_price);
     const cost = {}; for (const [s, [v, q]] of o.paid) cost[sx(s)] = r2(v / q * x.ratio);
     bt.push([ix(o.item), String((b ? b.no : l?.BatchNo) || '').trim(), String((b ? b.exp : l?.ExpiryDate) || '').slice(0, 10), p > 0 ? r2(p * x.ratio / unit) : x.price, buy.flatMap(([d, s, q]) => [d, sx(s), q]), cur, mv, back.flatMap(([d, s, q]) => [d, sx(s), q]), cost]);
@@ -60,8 +62,21 @@ export function buildSup(T, meta) {
   for (const r of T.pret) { const d = dn(r.d) - D0; if (d < 0 || own(r.sup) || !iIx.has(r.item)) continue; const k = iIx.get(r.item) + '|' + sx(r.sup) + '|' + d; pr.set(k, (pr.get(k) || 0) + f(r.q)); }
   // only the items that a supplier ever sent free pieces of
   const free = []; for (const [k, days] of lots) { const [id, s] = k.split('|'); if (!iIx.has(id) || ![...days.values()].some(x => x[2] > 0)) continue; free.push([iIx.get(id), sx(s), [...days].sort((a, b) => a[0] - b[0]).flatMap(([d, x]) => [d, q4(x[0]), r2(x[1]), q4(x[2])])]); }
+  // his account in ICP: what was paid to him, and what was owed to him when ICP started (its invoices are not in the data)
+  const acc = {}, A = s => acc[s] ||= { pay: new Map(), ded: new Map(), bal: 0, flow: 0, old: 0 }, add = (m, d, v) => m.set(d, (m.get(d) || 0) + v);
+  for (const r of T.ledger || []) A(r.sup).bal += f(r.cd);
+  for (const r of T.invoices || []) A(r.sup).flow += f(r.net);
+  for (const r of T.preturns || []) A(r.sup).flow -= f(r.net);
+  for (const r of [...(T.payments || []), ...(T.other || [])]) { const v = f(r.dr) - f(r.cr); A(r.sup).flow -= v; add(A(r.sup).pay, r.d, v); }
+  for (const r of T.notices || []) { const v = f(r.dr) - f(r.cr); A(r.sup).flow -= v; add(A(r.sup).ded, r.d, v); }
+  // a payment voucher whose text says it is a discount or an incentive is not money paid (same rule as the purchases report)
+  for (const r of T.ded || []) if (r.k === 'p' && f(r.amt) > 0 && isDeduction(r)) { add(A(r.sup).pay, r.d, -f(r.amt)); add(A(r.sup).ded, r.d, f(r.amt)); }
+  // goods sent back that never came on one of his invoices: they came off the old balance
+  for (const r of T.pret) if (acc[r.sup] && !B.get(r.item + '|' + (r.batch || ''))?.buy.size) A(r.sup).old += f(r.net) * (1 - (f(r.hnet) > 0 ? Math.min(1, f(r.addd) / f(r.hnet)) : 0)) + f(r.vat);
+  const flat = m => [...m].filter(x => Math.abs(x[1]) > 0.004).sort((a, b) => (a[0] < b[0] ? -1 : 1)).flatMap(([d, v]) => [d, r2(v)]);
+  const pay = T.ledger && T.ledger.length ? Object.fromEntries(Object.entries(acc).filter(([s]) => sIx.has(s)).map(([s, a]) => [s, { open: r2(Math.max(0, a.bal - a.flow)), old: r2(a.old), bal: r2(a.bal), pay: flat(a.pay), ded: flat(a.ded) }])) : null;
   const status = supplierStatus(T.suppliers, T.terms, T.types), ids = [...sIx.keys()];
-  return { data_time: meta.data_time, from: meta.from, to: meta.to, branches: meta.branches, sups, sid: ids, st: ids.map(s => status.get(s) || ''), cost: true, items, bt, pret: [...pr].map(([k, q]) => [...k.split('|').map(Number), q4(q)]), lots: free };
+  return { data_time: meta.data_time, from: meta.from, to: meta.to, branches: meta.branches, sups, sid: ids, st: ids.map(s => status.get(s) || ''), cost: true, items, bt, pret: [...pr].map(([k, q]) => [...k.split('|').map(Number), q4(q)]), lots: free, pay };
 }
 // the same data for the management password without cost
-export const noCost = d => ({ ...d, cost: false, lots: [], bt: d.bt.map(b => b.slice(0, 8)) });
+export const noCost = d => ({ ...d, cost: false, lots: [], pay: null, bt: d.bt.map(b => b.slice(0, 8)) });
