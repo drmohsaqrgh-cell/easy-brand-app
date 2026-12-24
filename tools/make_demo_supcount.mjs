@@ -16,7 +16,7 @@ const e = JSON.parse(rd('cnt_index').vault.stringValue).entries[0];
 const C = JSON.parse(zlib.gunzipSync(open(crypto.pbkdf2Sync('demo', b64(e.s), ITER, 32, 'sha256'), e.i, e.parts.map(p => rd(p).part.stringValue).join(''))));
 
 const day = n => new Date(Date.parse(C.from) + n * 864e5).toISOString().slice(0, 10), pharm = C.branches.map((_, j) => String(j + 1));
-const T = { items: [], suppliers: C.sups.map((n, i) => ({ SupplierId: 's' + i, SupplierName: n })), buy: [], pret: [], batches: [], open: [], moves: [], sales: [], returns: [] };
+const T = { items: [], suppliers: C.sups.map((n, i) => ({ SupplierId: 's' + i, SupplierName: n })), terms: { [C.sups[1]]: 'ت', [C.sups[4]]: 'ت' }, types: [], buy: [], pret: [], batches: [], open: [], moves: [], sales: [], returns: [] };
 C.items.forEach((x, i) => {
   const id = 'i' + i, main = x[6] >= 0 ? x[6] : ri(0, C.sups.length - 1), second = rnd() < .45 ? (main + ri(1, C.sups.length - 1)) % C.sups.length : main;
   T.items.push({ id, code: x[0], name: x[1], cat: x[2], ratio: 1, price: x[4], vat: x[10] });
