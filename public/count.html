@@ -100,7 +100,7 @@ td.n.num{text-align:start}
 <script type="module">
 import { getSession, getFastSession, logoutAll, logAct } from "./auth.js";
 import { db, fs } from "./common.js";
-import { account, freeFlow, freeIn, supCount, supplierList, summary } from "./supcount-calc.js";
+import { account, beyond, freeFlow, freeIn, supCount, supplierList, summary } from "./supcount-calc.js";
 import { label, loadDeals, settle } from "./deals-calc.js";
 
 const $ = id => document.getElementById(id);
@@ -296,7 +296,7 @@ function freeRows() {
   return RES.free.map(r => { const x = RES.rows.find(y => y.i === r.i); return { ...r, code: D.items[r.i][0], name: D.items[r.i][1], was: x ? x.cSold : 0, value: x ? x.value : 0, adj: r.due - (x ? x.cSold : 0) }; }).sort((a, b) => b.free - a.free || b.out - a.out);
 }
 // «مستحق له كذا على المباع، مسدد له كذا، الباقي كذا» from the first day (owner, 2026-12-24)
-const LIFEROWS = x => [["اتباع من بضاعته بسعر تكلفة فاتورته", x.raw], ...(Math.abs(x.sold - x.raw) > .5 ? [["حساب البونص والمجاني", x.sold - x.raw]] : []), ...(x.deals ? [["خصم الديلات", -x.deals]] : []), ["المستحق له على المباع", x.due, 1],
+const LIFEROWS = x => [["اتباع من بضاعته بسعر تكلفة فاتورته", x.raw], ...(x.over > .5 ? [["اتباع أكتر من اللي ورّده، مش محسوب له", -x.over]] : []), ...(Math.abs(x.sold + x.over - x.raw) > .5 ? [["حساب البونص والمجاني", x.sold + x.over - x.raw]] : []), ...(x.deals ? [["خصم الديلات", -x.deals]] : []), ["المستحق له على المباع", x.due, 1],
   ["إجمالي المسدد له", x.all], ...(x.old > .5 ? [["منه لمديونية قديمة قبل بداية النظام", x.old], ["المسدد من حساب المباع", x.paid]] : []), ...(x.icp > .5 ? [["خصومات متسجلة له في ICP", x.icp]] : []), [x.left < -.5 ? "مسدد له زيادة عن المباع" : "الباقي المستحق له", Math.abs(x.left), 1]];
 function lifeCard() {
   const x = RES.life; if (!x) return "";
@@ -378,7 +378,7 @@ async function run(fromButton) {
       // his account from the first day to the end of the period, whole company: earned on what was sold, paid, left. A deduction entered in ICP is taken off
       // only when no deal of his took anything, so the same benefit never counts twice
       const acc = S.owner || S.can("payables") ? account(D, s, d1) : null;
-      if (acc) { const x = settle(DEALS?.s[id]?.deals || [], D.from, d1, (on, a, b) => on === "buy" ? at(a, b, -1).net : sold(a, b, -1), true), icp = x.total > 0 ? 0 : acc.ded; RES.life = { ...acc, raw: at(D.from, d1, -1).sold, sold: x.sold, deals: x.total, due: x.net, icp, left: x.net - icp - acc.paid }; }
+      if (acc) { const all = sold(D.from, d1, -1), over = beyond(D, s, rowsOf(D.from, d1, -1), flow.map(r => r.i)), k = all > 0 ? (all - over) / all : 1, x = settle(DEALS?.s[id]?.deals || [], D.from, d1, (on, a, b) => on === "buy" ? at(a, b, -1).net : sold(a, b, -1) * k, true), icp = x.total > 0 ? 0 : acc.ded; RES.life = { ...acc, raw: at(D.from, d1, -1).sold, over, sold: x.sold, deals: x.total, due: x.net, icp, left: x.net - icp - acc.paid }; }
     }
   } else {
     if (!F.list.trim()) return toast("اكتب أسماء أو أكواد الأصناف أولًا.");

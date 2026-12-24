@@ -23,7 +23,8 @@ export function share(buy, s, d) {
 export const suppliersOf = buy => { const r = new Set(); for (let k = 1; k < buy.length; k += 3) r.add(buy[k]); return [...r]; };
 
 // the batch day by day, consignment last: the part of each supplier in the sales, the customers' returns and the stock of every day
-const mixedOf = (buy, cons) => { const S = suppliersOf(buy); return S.some(cons) && S.some(s => !cons(s)); };
+// (also a batch that was in the opening stock too (supplier NONE), or one that goods were sent back from: what went back can't be sold any more, so it is split by what each supplier still has)
+const mixedOf = (b, cons) => { const S = suppliersOf(b[4]); return S.length > 1 && (S.includes(NONE) || (b[7] || []).length > 0 || (S.some(cons) && S.some(s => !cons(s)))); };
 function timeline(b, cons) {
   const buy = b[4], mv = b[6], back = b[7] || [], S = suppliersOf(buy), left = new Map(S.map(s => [s, 0])), order = [S.filter(s => !cons(s)), S.filter(cons)];
   const sum = L => L.reduce((t, s) => t + left.get(s), 0), prop = d => new Map(S.map(s => [s, share(buy, s, d)]));
@@ -79,7 +80,7 @@ export function supCount(D, s, d0, d1, br = -1, cons = q => (D.st || [])[q] === 
     for (const k of SUM) r[k] = 0;
     const oth = new Map(); let pick = null;
     for (const b of all) {
-      const S = suppliersOf(b[4]), tl = mixedOf(b[4], cons) ? timeline(b, cons) : null;
+      const S = suppliersOf(b[4]), tl = mixedOf(b, cons) ? timeline(b, cons) : null;
       for (const p of S.length ? S : [NONE]) {
         const x = part(D, b, p, bs, a, e, tl);
         if (p !== s) { const o = oth.get(p) || { bought: 0, year: 0, sold: 0, now: 0, pSold: 0, pNow: 0, last: null }; for (const k of ["bought", "year", "sold", "now", "pSold", "pNow"]) o[k] += x[k]; if (x.last !== null && (o.last === null || x.last > o.last)) o.last = x.last; oth.set(p, o); continue; }
@@ -90,7 +91,7 @@ export function supCount(D, s, d0, d1, br = -1, cons = q => (D.st || [])[q] === 
         const price = Math.round(b[3] * (1 + vat / 100) * 100) / 100; r.value += x.sold * price; r.pValue += x.pSold * price; if (x.mixed) r.mixed = true;
         const c = b[8] ? b[8][s] ?? null : null, cv = (c || 0) * (1 + vat / 100);   // the same pieces at what his invoices cost, VAT included (`c` fields)
         if (c === null) r.noCost += x.bought; r.cBuy += x.bought * cv; r.cSold += x.sold * cv; r.cpSold += x.pSold * cv; r.cNow += x.now * cv; r.cpNow += x.pNow * cv; if (x.shared) r.est = true;
-        r.batches.push({ ...x, no: b[1], exp: b[2], price, cost: b[8] ? b[8][s] ?? null : null, with: S.filter(q => q !== s).map(q => D.sups[q]) });
+        r.batches.push({ ...x, no: b[1], exp: b[2], price, cost: b[8] ? b[8][s] ?? null : null, with: S.filter(q => q !== s).map(q => D.sups[q] || "رصيد افتتاحي") });
       }
     }
     if (!r.batches.length && !r.back) continue;
@@ -124,7 +125,7 @@ export function freeFlow(D, s, cons = q => (D.st || [])[q] === "ت") {
     const it = D.items[i], ratio = it[3] || 1, vat = 1 + (it[4] > 0 ? it[4] : 0) / 100, out = new Map(), rows = [];
     let open = 0;
     for (const b of by.get(i)) {
-      const buy = b[4], mv = b[6], one = suppliersOf(buy).length < 2, tl = mixedOf(buy, cons) ? timeline(b, cons) : null, w = d => one ? 1 : share(buy, s, d);
+      const buy = b[4], mv = b[6], one = suppliersOf(buy).length < 2, tl = mixedOf(b, cons) ? timeline(b, cons) : null, w = d => one ? 1 : share(buy, s, d);
       let all = b[5].reduce((x, y) => x + y, 0);
       for (let k = 0; k < mv.length; k += 5) { const d = mv[k], o = out.get(d) || new Array(nb).fill(0); all -= mv[k + 4]; o[mv[k + 1]] += mv[k + 2] * (tl ? tl.sale(s, d) : w(d)) - mv[k + 3] * (tl ? tl.ret(s, d) : w(d)); out.set(d, o); }
       open += Math.max(0, all) * (tl ? tl.stock(s, -1) : w(-1));
@@ -172,8 +173,15 @@ export function account(D, s, d1) {
   const list = upTo(a.pay), all = sum(list), old = Math.max(0, Math.min(all, a.open - a.old));
   return { all, old, paid: all - old, ded: sum(upTo(a.ded)), list: list.reverse(), bal: a.bal };
 }
+// what was sold beyond everything he supplied of an item (bought less sent back), at cost with VAT, over the WHOLE history: batch numbers are not always the
+// ones really sold (old stock, a wrong pick at the till), and nobody is owed for more than he brought. rows = supCount(D, s, D.from, last day);
+// skip = items already limited to his invoices (freeIn). -> riyals
+export function beyond(D, s, rows, skip = []) {
+  const back = new Map(), no = new Set(skip); for (const b of D.bt) { const L = b[7] || []; for (let k = 0; k < L.length; k += 3) if (L[k + 1] === s) back.set(b[0], (back.get(b[0]) || 0) + L[k + 2]); }
+  return rows.reduce((t, r) => { if (no.has(r.i) || r.cSold <= 0) return t; const it = D.items[r.i], unit = r.bought > 0 ? r.cBuy / r.bought : (r.cost || 0) * (1 + r.vat / 100); return t + Math.max(0, r.cSold - Math.max(0, r.cBuy - (back.get(r.i) || 0) / (it[3] || 1) * unit)); }, 0);
+}
 // suppliers of the drop-down list: [index, name, number of his items], by name
 export function supplierList(D) {
-  const m = new Map(); for (const b of D.bt) for (const s of suppliersOf(b[4])) { const x = m.get(s) || new Set(); x.add(b[0]); m.set(s, x); }
+  const m = new Map(); for (const b of D.bt) for (const s of suppliersOf(b[4])) if (s !== NONE) { const x = m.get(s) || new Set(); x.add(b[0]); m.set(s, x); }
   return [...m].map(([s, x]) => [s, D.sups[s], x.size]).sort((p, q) => p[1].localeCompare(q[1], "ar"));
 }
