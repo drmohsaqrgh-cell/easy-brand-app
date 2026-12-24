@@ -44,15 +44,43 @@ const DEMO = {
 const col = () => fs.collection(db, "tr_req");
 const bDoc = () => fs.doc(db, "tr_cfg", "banner");
 const LIVE = {
-  // all-branches users see every request; a branch sees only its own incoming/outgoing requests (owner's decision)
+  // all-branches users see every request; a branch sees only its own incoming/outgoing requests (owner's decision).
+  // Firestore counts every document a listener loads (50,000 free reads a day), so a page that opens again in the same
+  // browser session starts from the encrypted device copy (EB_FAST: never for a session that can see cost, gone when the
+  // browser closes) and listens only to what changed since: every create / update sets `upd` to the server time.
+  // Without a copy, or if that query is refused (index missing), it listens to the whole list as before.
   watch(scope, cb, onErr) {
-    const parts = {}, send = () => { const m = new Map(); for (const p of Object.values(parts)) for (const r of p) m.set(r.id, r); cb([...m.values()]); };
-    const qs = scope === "all" ? { all: col() } : {
-      from: fs.query(col(), fs.where("from", "==", scope)),
-      to: fs.query(col(), fs.where("to", "==", scope)),
+    const all = scope === "all", uid = auth.currentUser && auth.currentUser.uid, F = window.EB_FAST;
+    let offs = [], stop = false, timer = 0, base = new Map();
+    const sides = all ? { all: [] } : { from: [fs.where("from", "==", scope)], to: [fs.where("to", "==", scope)] };
+    const listen = since => {
+      const parts = {}, ready = {}; let failed = false;
+      const send = () => {
+        const m = new Map(base); for (const p of Object.values(parts)) for (const r of p) m.set(r.id, r);
+        const list = [...m.values()]; cb(list.slice());
+        if (F && uid && Object.keys(sides).every(k => ready[k])) { clearTimeout(timer); timer = setTimeout(() => keep(list), 1500); }
+      };
+      offs = Object.entries(sides).map(([k, w]) => onSnapshot(fs.query(col(), ...w, ...(since ? [fs.where("upd", ">=", since)] : [])), s => {
+        if (stop || failed) return;
+        parts[k] = s.docs.map(d => fix(d.id, d.data())); ready[k] = !s.metadata.hasPendingWrites && !s.metadata.fromCache; send();
+      }, e => {
+        if (stop || failed) return;
+        if (!since) { if (onErr) onErr(e); return; }
+        failed = true; offs.forEach(f => f()); base = new Map(); listen(null);
+      }));
     };
-    const offs = Object.entries(qs).map(([k, q]) => onSnapshot(q, s => { parts[k] = s.docs.map(d => fix(d.id, d.data())); send(); }, e => { if (onErr) onErr(e); }));
-    return () => offs.forEach(f => f());
+    const keep = list => {
+      const top = list.reduce((a, r) => Math.max(a, r.upd || 0), 0);
+      if (!stop && top) F.setData(uid, "tr_req", { scope, top, list }).catch(() => {});
+    };
+    (async () => {
+      let c = null; if (F && uid) try { c = await F.getData(uid, "tr_req"); } catch (e) {}
+      if (stop) return;
+      const ok = c && c.scope === scope && c.top > 0 && Array.isArray(c.list);
+      if (ok) base = new Map(c.list.map(r => [r.id, r]));
+      listen(ok ? fs.Timestamp.fromMillis(c.top - 120000) : null);   // two minutes back: writes that finished out of order
+    })();
+    return () => { stop = true; clearTimeout(timer); offs.forEach(f => f()); };
   },
   async create(d) {
     const u = auth.currentUser; if (!u) throw new Error("no user");
