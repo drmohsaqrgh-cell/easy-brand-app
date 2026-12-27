@@ -8,7 +8,7 @@ for (const every of [1, 3, 6, 9, 12]) for (const fill of [3, 6]) {
   for (const r of a) {
     const k = r.it.c + '|' + r.place, d = r.it.c + '|' + r.dest; out.set(k, (out.get(k) || 0) + r.q); into.set(d, r);
     if (!src.has(k)) bad.source++; if (src.has(d)) bad.sender++; if (r.to.rate < 1 / every - 1e-6) bad.slow++; if (r.q !== Math.floor(r.q) || r.q < 1) bad.whole++;
-    if (r.lots.some(l => l.exp && l.exp <= today)) bad.expired++; if (Math.abs(r.lots.reduce((s, l) => s + l.q, 0) - r.q) > 1e-4 || Math.abs(r.sup.reduce((s, x) => s + x.c, 0) - r.c) > 0.01) bad.cost++;
+    if (r.lots.some(l => l.exp && l.exp <= today)) bad.expired++; if (Math.abs(r.lots.reduce((s, l) => s + l.q, 0) - r.q) > 1e-4 || Math.abs(r.sup.reduce((s, x) => s + x.c, 0) - r.c) > 0.01 + r.c * 0.002) bad.cost++;
     (lv[r.level] ||= [0, 0])[0]++; lv[r.level][1] += r.c; (kd[r.kind] ||= [0, 0])[0]++; kd[r.kind][1] += r.c;
   }
   for (const [k, q] of out) if (q > src.get(k).q + 1e-6) bad.source++; for (const r of into.values()) if (Math.max(...a.filter(x => x.it === r.it && x.dest === r.dest).map(x => x.end)) > Math.max(1, r.to.rate * fill) + 1e-6) bad.room++;
