@@ -1,13 +1,14 @@
 // «حصر الرواكد والأوفر ستوك»: the rules of the report, with no page and no network (used by stagnant.html and by the checks).
 // Data (built on the management PC by stagnant_app.mjs), quantities per box, money before VAT:
-//   { data_time, branches: [5 names] (place 5 = the warehouses), cats, sup: { id: [name, status] },   status: days | "ت" consignment | "م" problem | "س" has a term | ""
+//   { data_time, branches: [5 names] (place 5 = the warehouses, 6 = on the road), cats, sup: { id: [name, status] },   status: days | "ت" consignment | "م" problem | "س" has a term | ""
 //     items: [{ c code, n name, k category, v VAT %, bc barcodes, lp / fp last / first purchase date,
 //       bt: [[batch no, expiry, src (0 its own invoices, 1 guessed from the item's other purchases, 2 no purchase invoice), cost per box, 1 = estimated cost, [[supplier, share]],
 //             [[supplier or "" = opening stock, date, invoice no, supplier's invoice no, boxes, free boxes, cost per box]], [[supplier, boxes returned]]]],
 //       u smallest units in a box, fm first stock movement,
-//       pu: [[date, supplier, boxes, value, company stock that morning (null = unknown), 1 = free goods only]] every purchase, newest first
+//       pu: [[date, supplier, boxes, value, company stock that morning with what was on the road (null = unknown), 1 = free goods only, the part of it on the road]] every purchase, newest first
 //       p: [[place, net sales of each of the last 12 months, last sale, first arrival ("" = before the records), last arrival, [[batch index, boxes, public price, arrived]],
 //            daily net sales: [days since the previous one (the first: since base), smallest units, ...]]] }] }
+//       tr: [[batch index, boxes, from place, to place, sent, voucher]] transfers sent and not received yet; their boxes are the lots of place 6 (on the road), part of the company only (-1 = the damaged store)
 //   base = the first day of the sales records. Items with no stock today are there too (for their purchases): they have no lots.
 export const ALL = -1;
 export const monthsBack = (d, n) => { const [y, m, dd] = d.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 - n, 1)), last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(dd, last)); return t.toISOString().slice(0, 10); };
@@ -111,12 +112,12 @@ function finish(D, it, x, state, o) {
   // pharmacies that sell it and still have room for more
   const to = [];
   if (o.place !== ALL && o.place < D.branches.length) for (let j = 0; j < D.branches.length; j++) if (j !== o.place) {
-    const p = it.p.find(p => p[0] === j); if (!p) continue; const q = sum(p[5], l => l[1]), rt = rate(sold(p, day(o.from), day(o.to)), p[3], o), room = Math.floor(rt * o.over - q);
+    const p = it.p.find(p => p[0] === j); if (!p) continue; const q = sum(p[5], l => l[1]) + sum((it.tr || []).filter(t => t[3] === j), t => t[1]), rt = rate(sold(p, day(o.from), day(o.to)), p[3], o), room = Math.floor(rt * o.over - q);
     if (room >= 1) to.push({ j, rate: rt, room });
   }
   to.sort((a, b) => b.room - a.room);
   const r = { it, place: o.place, state, lots, full: x.lots, all: x.q, ...m, last: x.last, arr: x.arr, first: x.first, rate: x.rate, cover: x.rate > 0 ? x.q / x.rate : null, idle: since ? daysTo(since, o.today) : null,
-    never: !x.last, after: x.after, to, sup: bySupplier(lots, it.v, o.vat, o.statusOf), where: [0, 1, 2, 3, 4, 5].map(j => sum(it.p.filter(p => p[0] === j), p => sum(p[5], l => l[1]))),
+    never: !x.last, after: x.after, to, sup: bySupplier(lots, it.v, o.vat, o.statusOf), where: [0, 1, 2, 3, 4, 5, 6].map(j => sum(it.p.filter(p => p[0] === j), p => sum(p[5], l => l[1]))),
     exp: lots.map(l => l.exp).filter(Boolean).sort()[0] || "", expired: sum(lots.filter(l => l.exp && l.exp < o.today), l => l.q), est: lots.some(l => l.b[4]) };
   r.act = action(r, o);
   return r;
@@ -139,7 +140,7 @@ export function rebuy(D, o) {
     const save = Math.min(m.q, bought);
     const sells = D.branches.map((_, j) => { const p = it.p.find(p => p[0] === j); return p && !stuck.some(r => r.place === j) ? { j, rate: rate(sold(p, a, b), p[3], o) } : null; }).filter(s => s && s.rate > 0).sort((a, b) => b.rate - a.rate);
     out.push({ it, place: o.place, state: "rebuy", stuck, lots, ...m, all: m.q, pu, bought, spent, save, saveC: bought ? spent / bought * save : 0, lastBuy: pu.reduce((a, p) => max(a, p[0]), ""), sells, sup: bySupplier(lots, it.v, o.vat, o.statusOf),
-      exp: lots.map(l => l.exp).filter(Boolean).sort()[0] || "", expired: 0, est: lots.some(l => l.b[4]), idle: Math.max(...stuck.map(r => r.idle ?? 0)), last: "", where: stuck.reduce((w, r) => (w[r.place] = r.q, w), [0, 0, 0, 0, 0, 0]) });
+      exp: lots.map(l => l.exp).filter(Boolean).sort()[0] || "", expired: 0, est: lots.some(l => l.b[4]), idle: Math.max(...stuck.map(r => r.idle ?? 0)), last: "", where: stuck.reduce((w, r) => (w[r.place] = r.q, w), [0, 0, 0, 0, 0, 0, 0]) });
   }
   return out;
 }
@@ -149,7 +150,7 @@ export function rebuy(D, o) {
 // "new" item, or "none" (the stock of that day is not known)
 const LOOK = 182, EARLY = 60;
 export function verdict(D, it, pu, need, over) {
-  const d = day(pu[0]), had = pu[4], r = { had, rate: 0, cover: null, total: null, why: "", extra: false, big: false };
+  const d = day(pu[0]), road = pu[6] || 0, had = pu[4], r = { had, road, rate: 0, cover: null, total: null, why: "", extra: false, big: false };
   if (had == null) return { ...r, why: "none" };
   if (pu[5]) return { ...r, why: "free" };
   if (had < 1) return { ...r, cover: 0 };

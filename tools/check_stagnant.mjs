@@ -4,14 +4,16 @@ import fs from 'node:fs'; import zlib from 'node:zlib'; import { pathToFileURL a
 const [dry, db, nc, oc] = process.argv.slice(2), N = await import(U(nc).href), O = await import(U(oc).href);
 const D = JSON.parse(fs.readFileSync(dry, 'utf8')), today = D.data_time.slice(0, 10), js = JSON.stringify(D), st = s => D.sup[s]?.[1];
 console.log('data', D.data_time, 'base', D.base, 'items', D.items.length, 'with stock', D.items.filter(i => i.bt.length).length, 'b64 KB', Math.round(zlib.gzipSync(js, { level: 9 }).length * 4 / 3 / 1024));
+const road = D.items.map(i => i.p.filter(p => p[0] === 6)); for (const i of D.items) i.p = i.p.filter(p => p[0] !== 6);      // the older rules did not know the goods on the road
 const old = [-1, 0, 1, 2, 3, 4].map(p => [O.analyze(D, { today, stag: 6, over: 6, place: p, vat: true, statusOf: st }), O.rebuy(D, { today, stag: 6, over: 6, place: p, vat: true, statusOf: st })]);
 N.prepare(D); const o = { today, from: N.addDays(N.monthsBack(today, 6), 1), to: today, over: 6, need: 3, vat: true, statusOf: st };
 const T = a => { const m = {}; for (const r of a) { const x = m[r.state] ||= [0, 0, 0]; x[0]++; x[1] += r.q; x[2] += r.c; } return Object.entries(m).sort().map(([k, v]) => k + ' ' + v.map(n => Math.round(n)).join('/')).join(' | '); };
 [-1, 0, 1, 2, 3, 4].forEach((p, i) => { const a = T(N.analyze(D, { ...o, place: p })) + ' | ' + T(N.rebuy(D, { ...o, place: p })), b = T(old[i][0]) + ' | ' + T(old[i][1]); console.log('place', p, a === b ? 'SAME' : 'DIFF', a, a === b ? '' : '\n   old: ' + b); });
+D.items.forEach((i, k) => i.p.push(...road[k])); N.prepare(D); console.log('with the road:', T(N.analyze(D, { ...o, place: -1 }))); { const t = D.items.flatMap(i => (i.tr || []).map(x => [x, i.bt[x[0]][3]])); console.log('road: lines', t.length, 'vouchers', new Set(t.map(x => x[0][2] + '|' + x[0][5])).size, 'boxes', Math.round(t.reduce((s, x) => s + x[0][1], 0)), 'cost', Math.round(t.reduce((s, x) => s + x[0][1] * x[1], 0))); }
 const ex = N.purchases(D, { ...o, place: -1 }), S = a => a.length + ' = ' + Math.round(a.reduce((t, r) => t + r.c, 0)), g = {};
 console.log('purchases', S(ex)); for (const r of ex) (g[r.why || (r.extra ? 'EXTRA' : 'ok')] ||= []).push(r); for (const k in g) console.log('  ', k, S(g[k]));
 const E = (g.EXTRA || []).sort((a, b) => b.c - a.c); console.log('   extra and not selling', S(E.filter(r => r.cover === Infinity)), '| cover >6', S(E.filter(r => r.cover > 6)), '| >12', S(E.filter(r => r.cover > 12)));
-for (const r of E.slice(0, 12)) console.log('   ', r.d, r.it.c, r.it.n.slice(0, 32), 'q', r.q, 'val', Math.round(r.c), 'had', r.had, 'rate', r.rate.toFixed(1), 'cover', r.cover === Infinity ? 'inf' : r.cover.toFixed(1), 'now', r.now);
+for (const r of E.slice(0, 12)) console.log('   ', r.d, r.it.c, r.it.n.slice(0, 32), 'q', r.q, 'val', Math.round(r.c), 'had', r.had, 'road', r.road, 'rate', r.rate.toFixed(1), 'cover', r.cover === Infinity ? 'inf' : r.cover.toFixed(1), 'now', r.now);
 // movements against the current balances, per store group (smallest units)
 const csv = f => { const t = fs.readFileSync(db + '/' + f, 'utf8').replace(/^﻿/, '').split(/\r?\n/).filter(Boolean).map(l => l.slice(1, -1).split('","')); const h = t.shift(); return t.map(r => Object.fromEntries(h.map((k, i) => [k, r[i]]))); };
 const net = new Map(), bal = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
