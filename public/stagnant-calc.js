@@ -145,11 +145,11 @@ export function rebuy(D, o) {
 }
 
 // was the purchase needed? The whole company's stock on the morning of the purchase against its sales in the 6 months before it (owner, 2026-12-27).
-// { cover } = months that stock was enough for (Infinity = it was not selling); { why } = no verdict: "free" goods, "early" (the records had just started),
+// { cover } = months that stock was enough for (Infinity = it was not selling); { total } = the same with the purchase added; { why } = no verdict: "free" goods, "early" (the records had just started),
 // "new" item, or "none" (the stock of that day is not known)
 const LOOK = 182, EARLY = 60;
-export function verdict(D, it, pu, need) {
-  const d = day(pu[0]), had = pu[4], r = { had, rate: 0, cover: null, why: "", extra: false };
+export function verdict(D, it, pu, need, over) {
+  const d = day(pu[0]), had = pu[4], r = { had, rate: 0, cover: null, total: null, why: "", extra: false, big: false };
   if (had == null) return { ...r, why: "none" };
   if (pu[5]) return { ...r, why: "free" };
   if (had < 1) return { ...r, cover: 0 };
@@ -157,11 +157,13 @@ export function verdict(D, it, pu, need) {
   const born = it.fm ? day(it.fm) : day(D.base); if (d - born < MIN_DAYS) return { ...r, why: "new" };
   const a = Math.max(d - LOOK, day(D.base), born); r.rate = Math.max(0, sum(it.p, p => sold(p, a, d - 1))) / ((d - a) / MON);
   r.cover = r.rate > 0 ? had / r.rate : Infinity; r.extra = r.cover > need;
+  // needed, but the quantity took the stock past the overstock limit. Not judged when there was none left: the sales before it were cut short
+  if (r.rate > 0) { r.total = (had + pu[2]) / r.rate; r.big = !r.extra && r.total > over; }
   return r;
 }
 // every purchase of the period with its verdict, one row per item, day and supplier: { it, d, sup, g, q, c, had, rate, cover, why, extra, now }
 export function purchases(D, o) {
   const out = [];
-  for (const it of D.items) { const now = sum(it.p, p => sum(p[5], l => l[1])), v = o.vat ? 1 + it.v / 100 : 1; for (const pu of it.pu) if (pu[0] >= o.from && pu[0] <= o.to) out.push({ it, d: pu[0], sup: pu[1], g: groupOf(o.statusOf(pu[1])), q: pu[2], c: pu[3] * v, now, ...verdict(D, it, pu, o.need) }); }
+  for (const it of D.items) { const now = sum(it.p, p => sum(p[5], l => l[1])), v = o.vat ? 1 + it.v / 100 : 1; for (const pu of it.pu) if (pu[0] >= o.from && pu[0] <= o.to) out.push({ it, d: pu[0], sup: pu[1], g: groupOf(o.statusOf(pu[1])), q: pu[2], c: pu[3] * v, now, ...verdict(D, it, pu, o.need, o.over) }); }
   return out;
 }
