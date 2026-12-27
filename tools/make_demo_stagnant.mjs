@@ -16,7 +16,7 @@ const SUP = [['1', 'مؤسسة المثال (تحت التصريف)', 'ت'], ['2
 const AG = [['1', 'دواء'], ['2', 'تجميل'], ['3', 'مستلزمات'], ['4', 'حليب'], ['5', 'حفايض']];
 const T = { agents: AG.map(([AgentId, AgentName]) => ({ AgentId, AgentName })), branches: SHOPS.map((id, j) => ({ BranchId: id, BranchName: `صيدلية تجريبية ( ${NAMES[j]} )` })),
   suppliers: [...SUP.map(([SupplierId, SupplierName]) => ({ SupplierId, SupplierCode: SupplierId, SupplierName })), { SupplierId: '9', SupplierCode: '9', SupplierName: 'EASY BRAND' }],
-  terms: Object.fromEntries(SUP.filter(s => s[2]).map(s => [s[1], s[2]])), types: [], items: [], units: [], batches: [], buy: [], ret: [], in: [], sales: [], returns: [], lastSale: [], barcodes: [] };
+  terms: Object.fromEntries(SUP.filter(s => s[2]).map(s => [s[1], s[2]])), types: [], items: [], units: [], batches: [], buy: [], ret: [], in: [], sales: [], returns: [], hsales: [], hreturns: [], moves: [[]], lastSale: [], barcodes: [] };
 const KIND = { 1: ['TAB 500 MG 20', 'SYRUP 100 ML', 'CAP 20 MG 30', 'OINTMENT 15 GM'], 2: ['SHAMPOO 400 ML', 'FACE CREAM 50 ML', 'SUN SCREEN SPF50', 'BODY LOTION 250 ML'], 3: ['BANDAGE 10 CM', 'SYRINGE 5 ML', 'GLOVES BOX', 'KNEE SUPPORT L'], 4: ['MILK STAGE 1 400 GM', 'MILK STAGE 2 800 GM'], 5: ['DIAPERS SIZE 3', 'DIAPERS SIZE 5'] };
 const BRAND = ['DEMO LURA', 'DEMO NEVA', 'DEMO SOLE', 'DEMO MIRA', 'DEMO FLORA', 'DEMO ZENO'];
 let inv = 1000, bid = 1;
@@ -45,6 +45,14 @@ for (let n = 0; n < 260; n++) {
     if (mode >= .85 && rnd() < .7) continue; if (mode < .55 && dead.has(br)) continue;
     for (let s = 0, m = ri(2, 16); s < m; s++) T.sales.push({ BranchId: br, ItemId: id, d: add(-ri(1, Math.min(170, -lots[lots.length - 1] - 3))), q: '1' });
   }
+}
+// older sales, and movements that end at today's stock: what came in by the invoices, what the pharmacies sold, and the opening stock that closes the gap
+for (const it of T.items) {
+  const id = it.ItemId, B = T.buy.filter(r => r.item === id);
+  if (T.sales.some(r => r.ItemId === id)) for (let k = 0, m = ri(4, 30); k < m; k++) { const d = add(-ri(175, 540)); (d <= add(-365) ? T.hsales : T.sales).push({ BranchId: pick(SHOPS), ItemId: id, d, q: String(ri(1, 2)) }); }
+  const S = [...T.sales, ...T.hsales].filter(r => r.ItemId === id), now = T.batches.filter(r => r.ItemId === id).reduce((t, r) => t + +r.Balance, 0);
+  let sum = 0; for (const r of B) { const q = +r.q + +r.bonus; sum += q; T.moves[0].push({ br: '49', item: id, d: r.d, net: String(q) }); } for (const r of S) { sum -= +r.q; T.moves[0].push({ br: r.BranchId, item: id, d: r.d, net: String(-r.q) }); }
+  T.moves[0].push({ br: '49', item: id, d: add(-560), net: String(now - sum) });
 }
 const data = buildStagnant(T, TODAY + ' 18:00');
 const s = crypto.randomBytes(16), key = crypto.pbkdf2Sync('demo', s, ITER, 32, 'sha256');

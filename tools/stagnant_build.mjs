@@ -28,7 +28,8 @@ export function supplierStatus(suppliers, status, types) {
   return out;
 }
 
-// T = the export tables as arrays of row objects
+// T = the export tables as arrays of row objects. hsales / hreturns = the days before the ones in sales / returns (back to the first day in ICP);
+// moves = [table, ...] of stock movements per place, item and day over the whole history (pharmacies and warehouses), for the stock on the day of a purchase
 export function buildStagnant(T, dataTime) {
   const today = dataTime.slice(0, 10), start = monthsBack(today, MONTHS), edge = Array.from({ length: MONTHS + 1 }, (_, k) => monthsBack(today, k));
   const agent = Object.fromEntries(T.agents.map(r => { const n = r.AgentName.trim(); return [r.AgentId, NAME[n] || n]; }));
@@ -40,13 +41,14 @@ export function buildStagnant(T, dataTime) {
   const ratio = i => Math.max(1, Math.trunc(f(IT.get(i)?.big_ratio)) || 1);
   const group = (rows, key) => { const m = new Map(); for (const r of rows) { const a = m.get(r[key]); if (a) a.push(r); else m.set(r[key], [r]); } return m; };
   const BUY = group(T.buy, 'item'), RET = group(T.ret, 'item'), IN = group(T.in, 'item'), BCX = group(T.barcodes, 'item');
-  const stock = new Map();
+  const stock = new Map(), bought = new Set(T.buy.filter(r => !own.has(r.sup)).map(r => r.item)), want = i => stock.has(i) || bought.has(i) && IT.has(i);
   for (const r of T.batches) { const j = place(r.BranchId), q = f(r.Balance); if (j < 0 || q <= 0) continue; const a = stock.get(r.ItemId) || []; a.push({ j, b: r.BatchId, no: String(r.BatchNo || '').trim(), exp: ds(r.ExpiryDate), q, r }); stock.set(r.ItemId, a); }
 
-  // net sales per item, pharmacy and day (12 months, smallest unit), and the last sale ever for older ones
-  const S = new Map();
-  for (const [rows, sign] of [[T.sales, 1], [T.returns, -1]]) for (const r of rows) {
-    if (!stock.has(r.ItemId)) continue; const j = SHOPS.indexOf(r.BranchId); if (j < 0) continue;
+  // net sales per item, pharmacy and day (smallest unit, the whole history), and the last sale ever for what the history does not have
+  const S = new Map(); let base = today;
+  for (const [rows, sign] of [[T.hsales || [], 1], [T.sales, 1], [T.hreturns || [], -1], [T.returns, -1]]) for (const r of rows) {
+    if (r.d && ds(r.d) < base) base = ds(r.d);
+    if (!want(r.ItemId)) continue; const j = SHOPS.indexOf(r.BranchId); if (j < 0) continue;
     const k = r.ItemId + '|' + j, m = S.get(k) || new Map(), d = ds(r.d); m.set(d, (m.get(d) || 0) + sign * f(r.q)); S.set(k, m);
   }
   const EVER = new Map(T.lastSale.map(r => [r.ItemId + '|' + SHOPS.indexOf(r.BranchId), ds(r.last_sale_ever)]));
@@ -54,16 +56,25 @@ export function buildStagnant(T, dataTime) {
     const m = S.get(i + '|' + j), s = new Array(MONTHS).fill(0); let last = '';
     if (m) {
       const D = [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1)); let cum = 0;
-      for (const [d, q] of D) { let k = 0; while (k < MONTHS - 1 && d <= edge[k + 1]) k++; s[k] += q; }
+      for (const [d, q] of D) { if (d <= edge[MONTHS]) continue; let k = 0; while (k < MONTHS - 1 && d <= edge[k + 1]) k++; s[k] += q; }
       for (const [d, q] of D) { cum += q; if (cum > 1e-6) { last = d; break; } }      // a sale that came back in full is not a sale
     }
     const e = EVER.get(i + '|' + j) || ''; if (!last && e && e < start) last = e;
-    return [s.map(q => r3(q / ratio(i))), last];
+    // every day with sales, oldest first: [days since the previous one (the first: since base), net quantity in the smallest unit, ...]
+    const days = []; if (m) { let p = day(base); for (const [d, q] of [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1))) if (Math.abs(q) > 1e-6) { days.push(day(d) - p, r3(q)); p = day(d); } }
+    return [s.map(q => r3(q / ratio(i))), last, days];
   };
+  // company stock of an item (pharmacies + warehouses, boxes) at the start of a day, from ICP's own movements; null when the warehouses are missing
+  const hasMoves = !!T.moves && T.moves.length > 0 && T.moves.every(t => t.length), NET = new Map();
+  if (hasMoves) for (const t of T.moves) for (const r of t) {
+    const i = r.ItemId ?? r.item; if (!want(i) || place(r.BranchId ?? r.br) < 0) continue;
+    const m = NET.get(i) || new Map(), d = ds(r.d); m.set(d, (m.get(d) || 0) + f(r.net)); NET.set(i, m);
+  }
 
   const sup = {}, useSup = id => { if (id && !(id in sup)) sup[id] = [supName.get(id) || 'مورد ' + id, status.get(id) || '']; return id; };
   const items = [], cats = [...CATS];
-  for (const [i, st] of stock) {
+  for (const i of new Set([...stock.keys(), ...[...bought].filter(want)])) {
+    const st = stock.get(i) || [];
     const it = IT.get(i) || {}, u = ratio(i), k = agent[it.AgentId] || 'بدون تصنيف'; if (!cats.includes(k)) cats.push(k);
     // purchase rows of the item, newest first. c = cost per box before VAT; free goods share the cost of the nearest paid purchase from the same supplier
     const all = (BUY.get(i) || []).map(r => ({ b: r.batch, d: ds(r.d), sup: r.sup, code: r.code, si: String(r.supinv || '').trim(), j: place(r.br), q: (f(r.q) + f(r.bonus)) / u, fr: f(r.bonus) / u,
@@ -102,20 +113,22 @@ export function buildStagnant(T, dataTime) {
 
     const ins = IN.get(i) || [], ps = [];
     for (let j = 0; j <= SHOPS.length; j++) {
-      const mine = st.filter(x => x.j === j), [s, last] = j < SHOPS.length ? salesOf(i, j) : [null, ''];
-      if (!mine.length && !(s && s.some(v => v))) continue;
+      const mine = st.filter(x => x.j === j), [s, last, days] = j < SHOPS.length ? salesOf(i, j) : [null, '', []];
+      if (!mine.length && !days.length) continue;
       let a = '', z = '', bIn = new Map();
       for (const r of ins) if (place(r.br) === j) { a = min(a, ds(r.first_d)); z = max(z, ds(r.last_d)); bIn.set(r.batch, max(bIn.get(r.batch) || '', ds(r.last_d))); }
       for (const r of real) if (r.j === j) { a = min(a, r.d); z = max(z, r.d); bIn.set(r.b, max(bIn.get(r.b) || '', r.d)); }
       const opening = mine.some(x => !bIn.has(x.b));                      // stock here with no receipt: it was here before the records, so the first arrival is unknown
       const m = new Map();
       for (const x of mine) { const n = batch(x), raw = f(x.r.batch_price) > 0 ? f(x.r.batch_price) * u / (unit.get(x.r.batch_unit) || 1) : pub || f(it.small_price) * u, p = slip(raw) ? raw / u : raw, o = m.get(n); if (o) o[1] = r3(o[1] + x.q / u); else m.set(n, [n, r3(x.q / u), r2(p), bIn.get(x.b) || '']); }
-      ps.push([j, s, last, opening ? '' : a, z, [...m.values()]]);
+      ps.push([j, s, last, opening ? '' : a, z, [...m.values()], days]);
     }
-    const pu = new Map(); for (const r of real) if (r.d > monthsBack(today, 24)) { const key = r.d + '|' + r.sup, o = pu.get(key) || [r.d, useSup(r.sup), 0, 0]; o[2] += r.q; o[3] += r.c * r.q; pu.set(key, o); }
+    // purchases per day and supplier, newest first, each with the company stock that morning (before the goods came in)
+    const mv = [...(NET.get(i) || [])].sort((a, b) => (a[0] < b[0] ? -1 : 1)), before = d => { let q = 0; for (const [k, v] of mv) { if (k >= d) break; q += v; } return r3(Math.max(0, q) / u); };
+    const pu = new Map(); for (const r of real) { const key = r.d + '|' + r.sup, o = pu.get(key) || [r.d, useSup(r.sup), 0, 0, hasMoves ? before(r.d) : null, 1]; o[2] += r.q; o[3] += r.c * r.q; if (r.net > 0.005) o[5] = 0; pu.set(key, o); }
     items.push({ c: it.ItemCode || i, n: String(it.ItemNameEn || it.ItemName || i).trim(), k, v: f(it.VATRatio), bc: (BCX.get(i) || []).slice(0, 3).map(r => r.bc).join('|'),
-      lp: real.length ? real[0].d : '', fp: real.length ? real[real.length - 1].d : '', pu: [...pu.values()].map(o => [o[0], o[1], r3(o[2]), r2(o[3])]), bt, p: ps });
+      lp: real.length ? real[0].d : '', fp: real.length ? real[real.length - 1].d : '', u, fm: mv.length ? mv[0][0] : '', pu: [...pu.values()].map(o => [o[0], o[1], r3(o[2]), r2(o[3]), o[4], o[5]]), bt, p: ps });
   }
   items.sort((x, y) => (x.n < y.n ? -1 : 1));
-  return { data_time: dataTime, branches, cats: cats.filter(c => CATS.includes(c) || items.some(x => x.k === c)), sup, items };
+  return { data_time: dataTime, base, branches, cats: cats.filter(c => CATS.includes(c) || items.some(x => x.k === c)), sup, items };
 }
