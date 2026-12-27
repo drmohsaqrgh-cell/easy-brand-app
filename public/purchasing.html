@@ -513,6 +513,9 @@ const normName = s => AR(String(s || "")).replace(/[()\[\]{}\-_.,]/g, " ").repla
 const catOf = st => st == null || st === "" ? "other" : /^\d+$/.test(String(st)) ? "term" : st === "ت" ? "cons" : st === "م" ? "prob" : "other";
 const stLabel = st => String(st) === "0" ? "كاش" : /^\d+$/.test(String(st)) ? `${st} يوم` : st === "ت" ? "تحت التصريف" : st === "م" ? "مشاكل" : "أخرى";
 const dueOf = (b, st) => { const t = +st; return /^\d+$/.test(String(st)) ? b.reduce((a, v, k) => a + (BOUNDS[k] >= t ? v : 0), 0) : 0; };
+// a term that is not a whole ageing bucket (7, 15, 45 ... days) is counted to the day, with the same rule as ageLedger: the unpaid credits of the last `st` days are
+// taken off the balance, the rest is due. For 30 / 60 / 90 / 120 this is the sum of the buckets, so those stay on the buckets.
+const dueDays = (rows, asof, st) => { const E = dn(asof); let bal = 0, late = 0; for (const [d, cd, q] of rows) { const t = dn(d); if (t > E) continue; bal += cd; if (t > E - st) late += q; } return Math.max(0, Math.round((bal - late) * 100) / 100); };
 const monthEnd = d => { const x = new Date(d + "T12:00:00"); const last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); return `${d.slice(0, 7)}-${String(Math.min(30, last)).padStart(2, "0")}`; };
 // ageing rows {supIx: [total, b0..b4]} for the chosen date; ICP's ageing if exported, else from the open invoices
 // ICP's GL.getSupplierDebits rule: balance = credit - debit up to the date; then the unpaid purchase credits of the
@@ -548,12 +551,13 @@ const statusOf = j => { const id = String(sp(j)[0]); const m = PCFG && PCFG.map 
 // «المسدد» is kept per month (the month of the chosen date); older entries were saved per date of that month
 const pMonth = () => ASOF.slice(0, 7);
 const paidOf = x => { const p = x.paid || {}; if (pMonth() in p) return +p[pMonth()] || 0; return Object.entries(p).filter(([k]) => k.startsWith(pMonth())).reduce((a, [, v]) => a + (+v || 0), 0); };
+const TRS = () => P._trs ||= new Map(P.trs || []);
 function payRows() {
   const A = ageing(ASOF), rows = [];
   const ids = new Set([...A.keys(), ...(P.terms || []).map(t => t[0])]);
   for (const j of ids) {
     const a = A.get(j) || [0, [0, 0, 0, 0, 0]]; if (a[0] <= 0.5 && Math.abs(a[0]) <= 0.5) continue;
-    const st = statusOf(j), cat = catOf(st), x = PST[String(sp(j)[0])] || {}, paid = paidOf(x), due = dueOf(a[1], st);
+    const st = statusOf(j), cat = catOf(st), x = PST[String(sp(j)[0])] || {}, paid = paidOf(x), rows0 = cat === "term" && !BOUNDS.includes(+st) && TRS().get(j), due = rows0 ? dueDays(rows0, ASOF, +st) : dueOf(a[1], st);
     rows.push({ j, name: sp(j)[1], st, cat, tot: a[0], b: a[1], due, paid, rest: Math.max(0, due - paid), note: x.note || "" });
   }
   return rows.sort((u, v) => v.tot - u.tot);
