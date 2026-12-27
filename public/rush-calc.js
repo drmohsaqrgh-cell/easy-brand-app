@@ -10,13 +10,14 @@ const cell = () => ({ s: 0, n: 0, days: 0, on: 0 }), H24 = () => Array.from({ le
 export const avgInv = c => c.n ? c.s / c.n : null, perDay = c => c.days ? c.s / c.days : 0, perDayInv = c => c.days ? c.n / c.days : 0;
 const clock = D => [dayNo(D.data_time.slice(0, 10)), +D.data_time.slice(11, 13)];
 
-// the first day of every pharmacy: its averages never count the days before it opened
-const opened = D => D.start ||= D.shops.map((_, i) => { const r = D.rows.find(r => r[1] === i); return r ? r[0] : 0; });
+// the days each pharmacy worked (3 invoices or more): its averages never count days before it opened or while it was closed
+// (الشرايع and العمرة were shut for about a month in Nov - Dec 2026). D.worked[i] = set of days, the last one = any pharmacy
+const worked = D => D.worked ||= (() => { const m = D.shops.map(() => new Map()); for (const [d, i, , , c] of D.rows) m[i].set(d, (m[i].get(d) || 0) + c); const w = m.map(x => new Set([...x].filter(e => e[1] >= 3).map(e => e[0]))); return [...w, new Set(w.flatMap(x => [...x]))]; })();
 // sums of [from, to] (day numbers). until: hours of the last day from this one on are not counted (a day that has not ended)
 function sums(D, a, b, wd, until) {
-  const base = dayNo(D.from), start = opened(D), out = { all: H24(), shops: D.shops.map(H24), week: WD.map(() => H24()), weekShops: D.shops.map(() => WD.map(() => H24())) };
+  const base = dayNo(D.from), open = worked(D), out = { all: H24(), shops: D.shops.map(H24), week: WD.map(() => H24()), weekShops: D.shops.map(() => WD.map(() => H24())) };
   const skip = (n, h) => n < a || n > b || (n === b && h >= until) || (wd >= 0 && weekDay(n, h) !== wd);
-  for (let n = a; n <= b; n++) for (let h = 0; h < 24; h++) if (!skip(n, h)) { const w = weekDay(n, h); out.all[h].days++; out.week[w][h].days++; for (const i in D.shops) if (n >= base + start[i]) { out.shops[i][h].days++; out.weekShops[i][w][h].days++; } }
+  for (let n = a; n <= b; n++) for (let h = 0; h < 24; h++) if (!skip(n, h)) { const w = weekDay(n, h); if (open[D.shops.length].has(n - base)) { out.all[h].days++; out.week[w][h].days++; } for (const i in D.shops) if (open[i].has(n - base)) { out.shops[i][h].days++; out.weekShops[i][w][h].days++; } }
   for (const [d, i, h, s, c] of D.rows) { const n = base + d; if (skip(n, h)) continue; const w = weekDay(n, h); for (const x of [out.all[h], out.shops[i][h], out.week[w][h], out.weekShops[i][w][h]]) { x.s += s; x.n += c; if (c && x.last !== n) { x.on++; x.last = n; } } }
   return out;
 }
