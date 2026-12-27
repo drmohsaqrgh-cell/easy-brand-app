@@ -1,11 +1,11 @@
 // «جرد الأصناف»: what every item really sold for and what it earned (owner, 2026-12-27). Cost data: management password with cost only.
 // P = dash/brd_* (the detail of «حركة بضاعة الفروع», shape in branchflow-calc.js): per pharmacy, item and day the pieces, the value from the sales invoices
 // after every discount, VAT, ICP's own batch cost and the public price. No query, script or document of its own.
-// D = dash/cns_* (batches with their suppliers, supcount-calc.js), for the last purchases only.
 // The owner asked for a second cost later («متوسط تكلفة الصنف»): only from the deals he enters in Easy Brand, never from what ICP records (2026-12-27).
-// Every profit is before VAT. Direct cost = what ICP charged the batch sold; a line ICP has not costed yet (it does it at night) takes the cost of its batch's purchase invoice.
+// Every profit is before VAT. Direct cost = what ICP charged the batch sold; a line ICP has not costed yet
+// (it does it at night) or costed at nothing takes the cost of its batch's purchase invoice. `none` = pieces' sales value with no cost anywhere.
 const DAY = 864e5, dn = s => Math.round(Date.parse(s + "T00:00:00Z") / DAY), ds = n => new Date(n * DAY).toISOString().slice(0, 10);
-const zero = () => ({ q: 0, net: 0, vat: 0, cost: 0, pub: 0 }), KEYS = ["q", "net", "vat", "cost", "pub"];
+const zero = () => ({ q: 0, net: 0, vat: 0, cost: 0, pub: 0, none: 0 }), KEYS = ["q", "net", "vat", "cost", "pub", "none"];
 const plus = (o, x) => { for (const k of KEYS) o[k] += x[k]; return o; };
 
 const part = (v, c) => v > .005 ? (v - c) / v * 100 : null;
@@ -25,7 +25,8 @@ export function buckets(d0, d1) {
   return { by: "شهر", out };
 }
 
-// sales of the items (codes) from d0 to d1 -> Map code -> { br: [per pharmacy], time: [per bucket, pharmacy br or all], q, net, vat, cost, pub } (boxes; the totals follow br)
+// sales of the items (codes) from d0 to d1; ratio(code) = pieces per box
+// -> { by, days: [[first, last]], items: Map code -> { br: [per pharmacy], time: [per bucket], q (boxes), net, vat, cost, pub, none } }; `time` and the totals follow br
 export function itemSales(P, codes, ratio, d0, d1, br = -1) {
   const z = dn(P.from), a = Math.max(0, dn(d0) - z), e = dn(d1) - z, B = buckets(d0, d1), ix = new Map(P.it.map((t, i) => [String(t[0]), i])), out = new Map();
   const slot = d => { let k = 0; while (k < B.out.length - 1 && B.out[k][1] < d + z) k++; return k; };
@@ -36,7 +37,7 @@ export function itemSales(P, codes, ratio, d0, d1, br = -1) {
       for (let k = 0; k < L.length; k += 10) {
         if (L[k] < a || L[k] > e) continue;
         const [q, net, vat, cost, unc, sold, , pub] = L.slice(k + 1, k + 9);
-        const miss = net ? Math.max(0, Math.min(1, unc / net)) : cost ? 0 : 1, x = { q: q / r, net: net / 100, vat: vat / 100, cost: (cost + sold * miss) / 100, pub: pub / 100 };
+        const miss = !cost ? 1 : net ? Math.max(0, Math.min(1, unc / net)) : 0, c = cost + sold * miss, x = { q: q / r, net: net / 100, vat: vat / 100, cost: c / 100, pub: pub / 100, none: c ? 0 : net / 100 };
         plus(o.br[j], x); if (br < 0 || br === j) { plus(o, x); plus(o.time[slot(L[k])], x); }
       }
     });
@@ -45,10 +46,23 @@ export function itemSales(P, codes, ratio, d0, d1, br = -1) {
   return { by: B.by, days: B.out.map(([x, y]) => [ds(x), ds(y)]), items: out };
 }
 
-// the last purchases of an item, newest first: one line per supplier and day -> [{ d, name, q (boxes, free ones included), unit (before VAT), disc (% off the public price) }]
-export function lastBuys(D, code, n = 3) {
-  const i = D.items.findIndex(t => String(t[0]) === String(code)), z = dn(D.from), m = new Map(); if (i < 0) return [];
-  const r = D.items[i][3] || 1;
-  for (const b of D.bt) { if (b[0] !== i) continue; for (let k = 0; k < b[4].length; k += 3) { const s = b[4][k + 1], c = b[8] ? b[8][s] : null; if (s < 0) continue; const key = b[4][k] + "|" + s, o = m.get(key) || { t: b[4][k], s, q: 0, v: 0, p: 0, known: true }, q = b[4][k + 2] / r; o.q += q; o.p += q * b[3]; if (c == null) o.known = false; else o.v += q * c; m.set(key, o); } }
-  return [...m.values()].sort((x, y) => y.t - x.t).slice(0, n).map(o => ({ d: ds(o.t + z), name: D.sups[o.s], q: o.q, unit: o.known ? o.v / o.q : null, disc: o.known && o.p > 0 ? (1 - o.v / o.p) * 100 : null }));
+// pieces per box, which the detail does not carry: the same sale is there in pieces and in the count (C, shape in count.html) in boxes.
+// The largest day decides, so the rounding of the boxes never matters; an item that was never sold = 1
+export function piecesPerBox(P, C, i) {
+  const code = String(C.items[i][0]), k = (P.ix ||= new Map(P.it.map((t, n) => [String(t[0]), n]))).get(code); if (k === undefined) return 1;
+  const shift = dn(P.from) - dn(C.from), box = new Map(), mv = C.mv[i] || []; let best = 0, r = 1;
+  for (let t = 0; t < mv.length; t += 5) box.set(mv[t] - shift + "|" + mv[t + 1], mv[t + 2] - mv[t + 3]);
+  P.sales.forEach((s, j) => { const L = s[k] || []; for (let t = 0; t < L.length; t += 10) { const b = box.get(L[t] + "|" + j); if (b > best && L[t + 1] > 0) { best = b; r = Math.max(1, Math.round(L[t + 1] / b)); } } });
+  return r;
+}
+
+// the last purchase invoices of an item, newest first. X = dash/pud_*, sup = the supplier names of dash/pur_* (the purchases report, shapes in purreport-calc.js).
+// Free goods on an invoice of their own join the nearest paid one of the same supplier within 45 days, as in «أرصدة وأسعار الأصناف»
+// -> [{ d, no, name, q (boxes, free ones included), free, unit (a box, before VAT, after discounts and free goods), disc (% off the public price) }]
+export function lastBuys(X, sup, code, r = 1, n = 3) {
+  const i = X.it.findIndex(t => String(t[0]) === String(code)), all = []; if (i < 0) return [];
+  for (const h of X.inv) { const o = { d: h[0], sup: h[2], no: h[3], q: 0, free: 0, v: 0, p: 0 }; for (const l of h[4]) if (l[0] === i) { o.q += l[1]; o.v += l[2] - l[3]; o.p += l[2]; o.free += l[2] > 0 ? l[1] * l[5] / l[2] : 0; } if (o.q > 0) all.push(o); }
+  const paid = all.filter(o => o.v > .005), gap = (a, b) => Math.abs(dn(a.d) - dn(b.d));
+  for (const o of all) if (o.v <= .005) { const p = paid.filter(x => x.sup === o.sup && gap(x, o) <= 45).sort((x, y) => gap(x, o) - gap(y, o))[0]; if (p) { p.xq = (p.xq || 0) + o.q; p.xp = (p.xp || 0) + o.p; } }
+  return paid.sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : 0)).slice(0, n).map(o => { const q = o.q + (o.xq || 0), p = o.p + (o.xp || 0); return { d: o.d, no: o.no, name: sup[o.sup] || "مورد " + o.sup, q: q / r, free: (o.free + (o.xq || 0)) / r, unit: o.v / q * r, disc: p > 0 ? (1 - o.v / p) * 100 : null }; });
 }
