@@ -42,7 +42,7 @@ export function moves(D, o) {
         const plan = room => { const got = []; let n = 0; for (const l of lots) { if (!(l.q > EPS) || n >= room - EPS) continue; const until = l.exp ? s.rate * Math.max(0, daysTo(o.today, l.exp)) / MON - s.stock - s.inc - s.got - n : Infinity, q = Math.min(l.q, room - n, until); if (q > EPS) { got.push([l, q]); n += q; } } return [got, n]; };
         const box = Math.floor(plan(s.room - s.got)[1] + EPS); if (box < 1) continue;
         const take = plan(box)[0], mine = take.map(([l, q]) => { l.q -= q; return { ...l, q }; }); s.got += box;
-        const m = money(mine, it.v, o.vat), row = { it, place: r.place, dest: s.j, state: "move", kind: r.state === "over" ? "over" : "stag", ...m, q: box, lots: mine, full: r.full, all: r.all, left: r.q, sup: bySupplier(mine, it.v, o.vat, o.statusOf), src: { ...seller(it, r.place, o), idle: r.idle, last: r.last }, to: { ...s }, before: s.stock + s.inc + s.got - box, wh,
+        const m = money(mine, it.v, o.vat), row = { it, place: r.place, dest: s.j, state: "move", kind: r.state === "over" ? "over" : "stag", ...m, q: box, lots: mine, full: r.full, all: r.all, left: r.q, sup: bySupplier(mine, it.v, o.vat, o), src: { ...seller(it, r.place, o), idle: r.idle, last: r.last }, to: { ...s }, before: s.stock + s.inc + s.got - box, wh,
           exp: mine.map(l => l.exp).filter(Boolean).sort()[0] || "", est: mine.some(l => l.b[4]), idle: r.idle, expired: 0, key: `${r.place}>${s.j}` };
         out.push(judge(row, o));
       }
