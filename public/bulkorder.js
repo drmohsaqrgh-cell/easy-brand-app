@@ -8,7 +8,7 @@ import { plan, settle, totals, linesOf } from "./bulkorder-calc.js";
 import { esc, fm, when, nrm, dq, toast, loadAllSales, loadStock, loadUnwanted, roadTo, sendOrder, openOrders, loadRates } from "./orders-core.js";
 
 const $ = id => document.getElementById(id), sum = (a, f) => a.reduce((s, x) => s + f(x), 0), PAGE = 60, MAX_TR = 400, KEY = "eb_bulk_draft", WHY = "زيادة من الإدارة";
-let S, K, D, CFG, B = [], IT = [], ROADS = [], OPEN = [], WAIT = new Map(), UNWR = [], unwKey = "", ROWS = null, busy = false;
+let S, K, D, CFG, B = [], IT = [], ROADS = [], OPEN = [], WAIT = new Map(), LAST = new Map(), UNWR = [], unwKey = "", ROWS = null, busy = false;
 let P = null, E = {}, SENT = [];   // E: his decisions, by item code and pharmacy { q typed, t: { giver: 1 } }; SENT: pharmacies already sent, when a later one failed
 const UI = { v: "items", f: "need", br: "", q: "", max: PAGE, open: "" };
 const chip = (a, k, on, t) => `<button type="button" class="chip" data-a="${a}" data-k="${esc(k)}" aria-pressed="${on}">${t}</button>`;
@@ -111,13 +111,32 @@ function routesH() {
 }
 
 // ---------- review and sending ----------
+// the short notes of an item, one entry per pharmacy that has something to say: [[pharmacy, [note, ...]]] (plain text: the page escapes it, Excel takes it as it is)
+function notesOf(r) {
+  return r.b.filter(c => c.on).map(c => {
+    const a = [], w = LAST.get(r.c + "|" + B[c.j]), t = on => Object.entries(c.of).filter(([j]) => !!c.t[j] === on).map(([j, q]) => `${fm(q)} من ${B[j]}`).join(" و");
+    if (c.st < 0) a.push(`رصيده سالب (${fm(c.st)})`); else if (c.need && c.st <= 0 && !c.road) a.push("خلصان عنده");
+    if (t(true)) a.push("هياخد تحويل " + t(true)); if (t(false)) a.push("ممكن ياخد " + t(false));
+    if (c.need && c.by === "min") a.push("اترفع للحد الأدنى"); if (c.by === "max") a.push("وقف عند الحد الأقصى");
+    if (c.man) a.push(`عدّلتها من ${fm(c.net)} لـ ${fm(c.q)}`); if (c.u) a.push(`اتخصم ${fm(c.u)} بيع غير مرغوب`);
+    if (w) a.push(`الصيدلي طالب ${fm(w.q)}${w.y ? "، وكتب: " + w.y : ""}`);
+    return [B[c.j], a];
+  }).filter(x => x[1].length);
+}
+const ordered = () => ROWS.filter(r => r.b.some(c => c.q || c.got)).map(r => ({ r, q: sum(r.b, c => c.q) })).sort((a, b) => b.q - a.q || (a.r.n < b.r.n ? -1 : 1));
+// one line per item (owner, 2026-12-28): the total, what is bought for each pharmacy, and the notes
+function linesH() {
+  const L = ordered(), js = sel(); if (!L.length) return "";
+  return `<div class="card"><h2>ملخص الأصناف <span class="mute small">كل صنف على سطر: الإجمالي، وكمية كل فرع، وملاحظاته</span></h2><table class="L SM" style="--nb:${js.length};margin-top:10px"><thead><tr><th style="width:21%">الصنف</th><th class="c">إجمالي الطلب</th>${js.map(j => `<th class="c">${esc(B[j])}</th>`).join("")}<th style="width:36%">الملاحظات</th></tr></thead><tbody>${L.slice(0, UI.max).map(({ r, q }) => { const n = notesOf(r); return `<tr><td class="w w0"><span class="nm">${esc(r.n)}</span> <span class="small mute">${esc(r.c)}</span></td><td class="c sum1" data-l="إجمالي الطلب"><span class="buy">${fm(q)}</span></td>${js.map(j => `<td class="c n" data-l="${esc(B[j])}"><b class="nd ${r.b[j].q ? "" : "zz"}">${r.b[j].q ? fm(r.b[j].q) : "-"}</b></td>`).join("")}<td class="w w0 nt">${n.map(([b, a]) => `<span><b>${esc(b)}:</b> ${esc(a.join("، "))}</span>`).join(" ") || '<span class="mute">-</span>'}</td></tr>`; }).join("")}</tbody></table>${L.length > UI.max ? `<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn s" data-a="more">اعرض كمان (باقي ${fm(L.length - UI.max)})</button></div>` : ""}</div>`;
+}
 const jobs = () => sel().map(j => { const L = linesOf(ROWS, j, WHY); return { j, b: B[j], L, n: L.filter(l => l.q > 0).length, q: sum(L, l => l.q), tr: L.flatMap(l => Object.entries(l.t).map(([g, q]) => ({ to: B[g], code: l.c, name: l.n, qty: q }))) }; }).filter(x => x.n || x.tr.length);
 function reviewH() {
   const J = jobs(), todo = J.filter(x => !SENT.includes(x.b)), t = totals(ROWS), can = S.owner || S.can("ord");
+  const acts = `<div class="row" style="margin-bottom:14px">${can ? `<button type="button" class="btn" data-a="send" ${busy || !todo.length ? "disabled" : ""}>${busy ? "جارٍ الإرسال…" : "اعتمد وابعت"}</button>` : '<span class="mute">الإرسال محتاج صلاحية «اعمل طلبية الفرع». تقدر تنزّلها Excel.</span>'}<button type="button" class="btn s" data-a="xls">نزّل Excel</button><button type="button" class="btn s" data-a="v" data-k="items">ارجع عدّل</button></div>`;
   return `<div class="card"><h2>راجع الطلبية المجمّعة</h2><p style="margin:4px 0 12px">معدل الاستهلاك ${P.each ? "لكل فرع بفترته" : `من ${P.from} إلى ${P.to}`}، وتغطية ${P.cov} يوم، ${P.cats.length === CATS.length ? "كل الفئات" : esc(P.cats.join("، "))}. الحدود: ${LIM[P.lim.mode][0]}.</p>${J.map(x => { const o = OPEN.filter(o => o.br === x.b); return `<div class="li"><span><b>${esc(x.b)}</b> ${SENT.includes(x.b) ? '<span class="tag t-ok">✓ اتبعتت</span>' : ""}<div class="small mute">${fm(x.n)} صنف هتشتريهم${x.tr.length ? `، و${fm(x.tr.length)} طلب تحويل (${fm(sum(x.tr, y => y.qty))} علبة)` : ""}${P.each ? `. معدله من ${perOf(x.b).from} إلى ${perOf(x.b).to} (${fm(len(perOf(x.b)))} يوم)` : ""}</div>${o.length && !SENT.includes(x.b) ? `<div class="wn" style="margin-top:4px">الفرع عنده طلبية مفتوحة من ${when(o.sort((a, b) => b.at - a.at)[0].at).slice(0, 10)}. الصنف المتكرر هيتحسب في «طلبيات الفروع» من الأحدث بس.</div>` : ""}</span><b class="n">${fm(x.q)} علبة</b></div>`; }).join("") || '<p class="mute">الطلبية فاضية.</p>'}
 ${t.can > t.got ? `<div class="wn" style="margin-top:10px">لسه فيه ${fm(t.can - t.got)} علبة تنفع تتدوّر وانت ما اعتمدتهاش، فهتتشترى.</div>` : ""}</div>
 <div class="card"><b>لما تبعت:</b> كل فرع هتتسجل له طلبية باسمك في «طلبيات الفروع»، وطلبات التحويل المعتمدة هتوصل للفروع اللي هتدّي عشان توافق عليها.</div>
-<div class="row">${can ? `<button type="button" class="btn" data-a="send" ${busy || !todo.length ? "disabled" : ""}>${busy ? "جارٍ الإرسال…" : "اعتمد وابعت"}</button>` : '<span class="mute">الإرسال محتاج صلاحية «اعمل طلبية الفرع». تقدر تنزّلها Excel.</span>'}<button type="button" class="btn s" data-a="xls">نزّل Excel</button><button type="button" class="btn s" data-a="v" data-k="items">ارجع عدّل</button></div>`;
+${acts}${linesH()}${ordered().length > 12 ? acts : ""}`;
 }
 async function send() {
   const J = jobs().filter(x => !SENT.includes(x.b)), big = J.find(x => x.tr.length > MAX_TR);
@@ -135,9 +154,9 @@ async function send() {
 let XP; const xlsx = () => XP ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; s.onload = () => ok(window.XLSX); s.onerror = () => { XP = null; no(new Error("load")); }; document.head.appendChild(s); });
 async function excel() {
   let X; try { X = await xlsx(); } catch (e) { return toast("تعذّر تحميل أداة Excel. اتأكد من الإنترنت."); }
-  const wb = X.utils.book_new(), add = (n, a) => { const ws = X.utils.aoa_to_sheet(a); ws["!cols"] = a[0].map((_, i) => ({ wch: i === 1 ? 42 : 14 })); X.utils.book_append_sheet(wb, ws, n); }, js = sel(), L = ROWS.filter(r => r.b.some(c => c.need || c.q)), r1 = v => Math.round(v * 10) / 10;
+  const wb = X.utils.book_new(), add = (n, a) => { const ws = X.utils.aoa_to_sheet(a); ws["!cols"] = a[0].map((h, i) => ({ wch: h === "الملاحظات" ? 90 : i === 1 ? 42 : 14 })); X.utils.book_append_sheet(wb, ws, n); }, js = sel(), L = ROWS.filter(r => r.b.some(c => c.need || c.q)).sort((a, b) => sum(b.b, c => c.q) - sum(a.b, c => c.q)), r1 = v => Math.round(v * 10) / 10;
   wb.Workbook = { Views: [{ RTL: true }] };
-  add("الشراء المجمّع", [["الكود", "الصنف", "الفئة", ...js.map(j => B[j]), "إجمالي الشراء", "إجمالي الاحتياج", "ينفع يتدوّر", "تدوير معتمد"], ...L.map(r => [r.c, r.n, r.k, ...js.map(j => r.b[j].q), sum(r.b, c => c.q), sum(r.b, c => c.need), sum(r.b, c => c.can), sum(r.b, c => c.got)])]);
+  add("الشراء المجمّع", [["الكود", "الصنف", "الفئة", "إجمالي الطلب", ...js.map(j => B[j]), "الملاحظات", "إجمالي الاحتياج", "ينفع يتدوّر", "تدوير معتمد"], ...L.map(r => [r.c, r.n, r.k, sum(r.b, c => c.q), ...js.map(j => r.b[j].q), notesOf(r).map(([b, a]) => `${b}: ${a.join("، ")}`).join(" | "), sum(r.b, c => c.need), sum(r.b, c => c.can), sum(r.b, c => c.got)])]);
   add("تفاصيل كل فرع", [["الكود", "الصنف", "الفئة", "الفرع", "المعدل من", "المعدل إلى", "باع في الفترة", "معدل الشهر", "الرصيد", "في الطريق", "الحد الأدنى", "الحد الأقصى", "الاحتياج", "تدوير معتمد", "هتشتري"], ...L.flatMap(r => r.b.filter(c => c.on && (c.need || c.q)).map(c => [r.c, r.n, r.k, B[c.j], perOf(B[c.j]).from, perOf(B[c.j]).to, r1(c.s), r1(c.rate * 30), r1(c.st), r1(c.road) || "", c.mn || "", c.mx || "", c.need, c.got || "", c.q]))]);
   add("التدوير بين الفروع", [["الكود", "الصنف", "من فرع", "إلى فرع", "الكمية", "الحالة"], ...routes().flatMap(g => g.L.map(x => [x.r.c, x.r.n, B[g.from], B[g.to], x.q, x.on ? "معتمد" : "مقترح"]))]);
   X.writeFile(wb, `طلبية-مجمّعة-${when(Date.now()).slice(0, 10)}.xlsx`);
@@ -172,10 +191,10 @@ document.addEventListener("click", async e => {
   else if (a === "eper") { if (!P.br.map(b => ownDays(b, +k)).every(Boolean)) SHORT(); again(); } else if (a === "cov") { P.cov = +k; again(); } else if (a === "cat") { P.cats = flip(P.cats, CATS, k); again(); }
   else if (a === "lim") { P.lim.mode = k; if (k === "none" && UI.f === "lim") UI.f = "need"; again(); } else if (a === "by") { P.lim.by = k; again(); }
   else if (a === "build") { await calc(); $("res").scrollIntoView({ behavior: "smooth" }); }
-  else if (a === "v") { UI.v = k; UI.open = ""; render(); if (k === "review") scrollTo(0, 0); }
+  else if (a === "v") { UI.v = k; UI.open = ""; UI.max = PAGE; render(); if (k === "review") scrollTo(0, 0); }
   else if (a === "only") { UI.br = UI.br === +k ? "" : +k; UI.max = PAGE; render(); } else if (a === "flt") { UI.f = k; UI.max = PAGE; render(); }
   else if (a === "open") { UI.open = UI.open === k ? "" : k; $("tb").innerHTML = tableH(); } else if (a === "ropen") { UI.open = UI.open === k ? "" : k; render(); }
-  else if (a === "more") { UI.max += PAGE * 2; $("tb").innerHTML = tableH(); }
+  else if (a === "more") { UI.max += PAGE * 2; if (UI.v === "review") render(); else $("tb").innerHTML = tableH(); }
   else if (a === "t") { const r = find(k), c = r.b[b]; accept(r, c, j, !c.t[j]); save(); render(); }
   else if (a === "rst") { const r = find(k); delete eOf(r, r.b[b], true).raw.q; redo(r); save(); render(); }
   else if (a === "allt") { for (const r of ROWS) for (const c of r.b) for (const g of Object.keys(c.of)) accept(r, c, g, !!k); save(); render(); }
@@ -196,7 +215,7 @@ document.addEventListener("input", e => { if (e.target.id === "sq") { UI.q = e.t
 
 async function loadOpen() {
   try { OPEN = await openOrders(); } catch (e) { OPEN = []; toast("تعذّر تحميل الطلبيات المفتوحة. راجعها قبل ما تبعت."); }
-  WAIT = new Map(); for (const o of [...OPEN].sort((a, b) => a.at - b.at)) for (const l of o.lines) if (l.c && l.q > 0) { const m = WAIT.get(l.c) || {}; m[o.br] = l.q; WAIT.set(l.c, m); }
+  WAIT = new Map(); LAST = new Map(); for (const o of [...OPEN].sort((a, b) => a.at - b.at)) for (const l of o.lines) if (l.c && l.q > 0) { const m = WAIT.get(l.c) || {}; m[o.br] = l.q; WAIT.set(l.c, m); LAST.set(l.c + "|" + o.br, l); }
 }
 (async () => {
   $("home").href = dq("./"); S = await getSession();
