@@ -11,6 +11,7 @@
 .pk button[aria-pressed=true]::after{content:"✓";position:absolute;inset-inline-end:10px;top:9px;width:21px;height:21px;border-radius:50%;background:var(--g);color:#fff;font-size:12.5px;font-weight:700;display:grid;place-items:center}
 .day{width:84px;text-align:center;font-weight:700}
 .exp{background:var(--vibg);color:#3f2585;border-radius:12px;padding:9px 13px;font-size:13.5px;margin-top:10px}
+.ea{display:grid;gap:8px}.ea>div{display:grid;grid-template-columns:110px auto auto auto 1fr;gap:8px 18px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#fff}.ea b{font-size:15.5px}.ea label{display:flex;gap:7px;align-items:center;white-space:nowrap}
 .go{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}
 .go .btn{min-height:48px;padding:10px 30px;font-size:16px}
 .sum{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
@@ -49,7 +50,7 @@
 @media(max-width:760px){
  .pk{grid-template-columns:1fr 1fr}.hero{grid-template-columns:1fr 1fr;gap:12px 0}.hero div:nth-child(3){border:0;padding-inline-start:0}.hero b{font-size:25px}
  .br5{display:flex;overflow-x:auto;margin-inline:-10px;padding:0 10px 4px}.br5 button{flex:0 0 172px}
- .go .btn{width:100%}.sw{width:100%}.sw button{flex:1;padding:7px 6px}
+ .go .btn{width:100%}.ea>div{grid-template-columns:1fr 1fr;padding:10px}.ea label{flex-wrap:wrap;gap:3px;font-size:13px}.ea label:nth-of-type(3){grid-row:1;grid-column:2}.ea input[type=date]{width:100%;padding:6px}.sw{width:100%}.sw button{flex:1;padding:7px 6px}
  .L.B>tbody>tr.it{grid-template-columns:repeat(15,1fr);gap:2px 4px}.L.B>tbody>tr.it>td.c{grid-column:span 3}.L.B>tbody>tr.it>td{text-align:center;padding:4px 0}.L.B>tbody>tr.it>td.w{text-align:start}
  .L.B>tbody>tr.it>td.tot{grid-column:span 5;background:#f1f5fa;border-radius:10px;margin-top:4px}.L.B>tbody>tr.it>td.tot.x{grid-column:1/-1;background:none;margin:0}
  .L.B>tbody>tr.det{display:block;border:0;padding:0 0 10px}.L.B>tbody>tr.det>td{display:block;padding:10px!important;border-radius:12px}.L.B>tbody>tr.det>td::before{display:none}

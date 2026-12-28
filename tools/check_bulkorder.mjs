@@ -27,6 +27,10 @@ r = go(world([1, 1, 0, 0, 0]), item([0, 100, 0, 0, 0]), opt()); assert.equal(r[0
 r = go(world([1, 1, 0, 0, 0]), item([0, 100, 0, 0, 0]), opt({ cov: 90 })); assert.equal(r[1].g.free, 10); assert.equal(r[1].g.why, 'own');
 r = go(world([1, 1, 0, 0, 0]), item([0, 100, 0, 0, 0]), opt({ cov: 90, sel: [0] })); assert.equal(r[1].g.free, 40); assert.equal(r[1].need, 0);
 r = go(world([1, 0, 0, 0, 0], [0, 4, 0, 0, 0]), item([0, 10, 0, 0, 0]), opt()); assert.equal(r[0].can, 6, 'boxes about to expire are not offered');
+// every pharmacy may have its own sales period: here X sold 1 a day only in the first half of the year
+{ const w = world([1, 1, 0, 0, 0]); for (const d of w) { const x = d.by.get('1'); x.cum = x.cum.map((v, i) => Math.min(i, 182)); }
+  const per = [{ from: '2026-01-01', to: '2026-06-29' }, { from: '2026-07-03', to: '2026-12-29' }, ...[2, 3, 4].map(() => ({ from: '2026-10-03', to }))];
+  r = go(w, item([0, 0, 0, 0, 0]), opt({ per })); assert.deepEqual([r[0].s, r[0].need, r[1].s, r[1].need], [180, 30, 0, 0], 'own period per pharmacy'); }
 // minimum and maximum
 r = go(world([1, 0, 0, 0, 0]), item([0, 0, 0, 0, 0], { mn: [40, 0, 0, 0, 0] }), opt({ lim: { mode: 'min', by: 'move' } })); assert.deepEqual([r[0].need, r[0].by], [40, 'min']);
 r = go(world([1, 0, 0, 0, 0]), item([0, 5, 0, 0, 0], { mn: [0, 2, 0, 0, 0] }), opt({ lim: { mode: 'min', by: 'move' } })); assert.deepEqual([r[0].of, r[1].g.why], [{ 1: 3 }, 'min']);

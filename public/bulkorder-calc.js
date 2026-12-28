@@ -15,13 +15,13 @@ export function limits(lim, it, j, rate, rules) {
   return { mn, mx: lim.mode === "both" && mx > 0 ? Math.max(mn, mx) : 0 };   // no maximum for an item without movement: it may only have been out of stock
 }
 
-// one item for all the pharmacies. Ds = the sales data, one per pharmacy; o = { sel: [indexes that are ordered for], from, to, cov, cfg, lim, rules }; roads[j] = Map(code -> on its way); unw = { j: boxes sold as unwanted in the period }
+// one item for all the pharmacies. Ds = the sales data, one per pharmacy; o = { sel: [indexes that are ordered for], from, to, per (optional: [{ from, to } per pharmacy], its own sales period), cov, cfg, lim, rules }; roads[j] = Map(code -> on its way); unw = { j: boxes sold as unwanted in the period }
 // -> { c, n, k, b: [per pharmacy { j, on, s, u, rate, st, road, mn, mx, need, by, of: { giver: boxes }, give: { receiver: boxes }, g: what it can give, out }] }
 export function plan(Ds, it, o, roads, unw = {}) {
-  const B = Ds[0].branches, days = Math.max(1, dayNo(o.to) - dayNo(o.from) + 1), on = new Set(o.sel);
+  const B = Ds[0].branches, on = new Set(o.sel);
   const b = B.map((br, j) => {
-    const x = Ds[j].by.get(it.c), st = it.st[j] || 0, road = roads[j].get(it.c) || 0, u = unw[j] || 0;
-    const s = Math.max(0, sold(Ds[j], x, o.from, o.to) - u), rate = s / days, { mn, mx } = limits(o.lim, it, j, rate, o.rules);
+    const { from, to } = o.per && o.per[j] || o, days = Math.max(1, dayNo(to) - dayNo(from) + 1), x = Ds[j].by.get(it.c), st = it.st[j] || 0, road = roads[j].get(it.c) || 0, u = unw[j] || 0;
+    const s = Math.max(0, sold(Ds[j], x, from, to) - u), rate = s / days, { mn, mx } = limits(o.lim, it, j, rate, o.rules);
     let want = rate * o.cov, by = "";
     if (mn && want < mn - EPS) { want = mn; by = "min"; }
     if (mx && want > mx + EPS) { want = mx; by = "max"; }
@@ -33,7 +33,7 @@ export function plan(Ds, it, o, roads, unw = {}) {
     const low = o.lim && o.lim.mode !== "none" ? Math.max(mn, 1) : 0;
     if (low > g.keep) { g.keep = low; g.why = "min"; } if (own > g.keep) { g.keep = own; g.why = "own"; }
     g.free = need ? 0 : Math.max(0, Math.floor(st - g.bad - g.keep + EPS));
-    return { j, on: on.has(j), s, u, rate, st, road, mn, mx, need, by, of: {}, give: {}, g, out: outDays(Ds[j], x, o.from, o.to) };
+    return { j, on: on.has(j), s, u, rate, st, road, mn, mx, need, by, of: {}, give: {}, g, out: outDays(Ds[j], x, from, to) };
   });
   // whoever runs out first is served first; from the pharmacy with the most to spare
   const left = b.map(c => c.g.free), cover = c => (Math.max(0, c.st) + c.road) / Math.max(c.rate, 1e-4);

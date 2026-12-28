@@ -108,10 +108,9 @@ export async function setStatus(ids, status, byName) {
 }
 export async function loadRates() { if (window.EB_DEMO) return ls(DC, { st: {}, hi: false }); const d = await fs.getDoc(cfgDoc()), x = d.exists() ? d.data() : {}; return { st: x.st || {}, hi: !!x.hi }; }
 export async function saveRates(c, byName) { if (window.EB_DEMO) return put(DC, c); await fs.setDoc(cfgDoc(), { st: c.st, hi: !!c.hi, by: me(), byName, at: fs.serverTimestamp() }); }
-// boxes sold only to get rid of them («أصناف غير مرغوب فيها») between two days: Map(code -> { pharmacy: boxes }), or null when they cannot be read
+// sales registered only to get rid of the item («أصناف غير مرغوب فيها») between two days: [{ c code, br, q, d day }], or null when they cannot be read
 export async function loadUnwanted(from, to) {
   const a = Date.parse(from + "T00:00:00+03:00"), b = Date.parse(to + "T00:00:00+03:00") + 864e5; let rows;
   try { rows = window.EB_DEMO ? ls("eb_demo_unw", []).filter(r => r.at >= a && r.at < b) : (await fs.getDocs(fs.query(fs.collection(db, "unw"), fs.where("at", ">=", fs.Timestamp.fromMillis(a)), fs.where("at", "<", fs.Timestamp.fromMillis(b))))).docs.map(d => d.data()); } catch (e) { return null; }
-  const m = new Map(); for (const r of rows) if (r.status === "active" && r.code && r.qty > 0) { const g = m.get(String(r.code)) || {}; g[r.br] = (g[r.br] || 0) + r.qty; m.set(String(r.code), g); }
-  return m;
+  return rows.filter(r => r.status === "active" && r.code && r.qty > 0).map(r => ({ c: String(r.code), br: r.br, q: r.qty, d: new Date(toMs(r.at) + 108e5).toISOString().slice(0, 10) }));   // the day in Riyadh
 }

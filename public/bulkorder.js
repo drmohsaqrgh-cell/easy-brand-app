@@ -8,24 +8,27 @@ import { plan, settle, totals, linesOf } from "./bulkorder-calc.js";
 import { esc, fm, when, nrm, dq, toast, loadAllSales, loadStock, loadUnwanted, roadTo, sendOrder, openOrders, loadRates } from "./orders-core.js";
 
 const $ = id => document.getElementById(id), sum = (a, f) => a.reduce((s, x) => s + f(x), 0), PAGE = 60, MAX_TR = 400, KEY = "eb_bulk_draft", WHY = "زيادة من الإدارة";
-let S, K, D, CFG, B = [], IT = [], ROADS = [], OPEN = [], WAIT = new Map(), UNW = new Map(), unwKey = "", ROWS = null, busy = false;
+let S, K, D, CFG, B = [], IT = [], ROADS = [], OPEN = [], WAIT = new Map(), UNWR = [], unwKey = "", ROWS = null, busy = false;
 let P = null, E = {}, SENT = [];   // E: his decisions, by item code and pharmacy { q typed, t: { giver: 1 } }; SENT: pharmacies already sent, when a later one failed
 const UI = { v: "items", f: "need", br: "", q: "", max: PAGE, open: "" };
 const chip = (a, k, on, t) => `<button type="button" class="chip" data-a="${a}" data-k="${esc(k)}" aria-pressed="${on}">${t}</button>`;
 const msg = (t, d = "") => { $("foot").hidden = true; $("body").innerHTML = `<div class="card empty"><b>${t}</b>${d ? `<div class="mute">${d}</div>` : ""}</div>`; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ P, E, SENT, last: D[0].to, on: !!ROWS })); } catch (e) {} };
-const sel = () => B.map((b, j) => P.br.includes(b) ? j : -1).filter(j => j >= 0), days = () => dayNo(P.to) - dayNo(P.from) + 1;
+const sel = () => B.map((b, j) => P.br.includes(b) ? j : -1).filter(j => j >= 0), len = x => dayNo(x.to) - dayNo(x.from) + 1, days = () => len(P);
+// the sales period of a pharmacy: its own (owner, 2026-12-28: «معدل الاستهلاك كل فرع غير التاني») or the one shared by all
+const perOf = b => P.each && P.own[b] || { from: P.from, to: P.to };
 const int = v => Math.min(99999, Math.max(0, Math.round(+v || 0)));
 
 // ---------- the calculation ----------
 const eOf = (r, c, make) => { const a = make ? (E[r.c] ||= {}) : E[r.c] || {}, b = B[c.j]; const x = make ? (a[b] ||= {}) : a[b] || {}; return { q: x.q, t: Object.fromEntries(Object.keys(x.t || {}).map(n => [B.indexOf(n), 1])), raw: x }; };
 const redo = r => { for (const c of r.b) settle(c, eOf(r, c)); return r; };
 async function build() {
-  const k = P.from + P.to; if (unwKey !== k) { const m = await loadUnwanted(P.from, P.to); UNW = m || new Map(); unwKey = k; if (!m) toast("تعذّر تحميل «الأصناف غير المرغوب فيها»، فبيعها محسوب ضمن المعدل."); }
-  const cats = new Set(P.cats), o = { sel: sel(), from: P.from, to: P.to, cov: P.cov, cfg: CFG, lim: P.lim, rules: K.rules }, rows = [];
+  const per = B.map(perOf), a = per.map(x => x.from).sort()[0], z = per.map(x => x.to).sort().at(-1), k = a + z; if (unwKey !== k) { const m = await loadUnwanted(a, z); UNWR = m || []; unwKey = k; if (!m) toast("تعذّر تحميل «الأصناف غير المرغوب فيها»، فبيعها محسوب ضمن المعدل."); }
+  const UNW = new Map(); for (const u of UNWR) { const j = B.indexOf(u.br); if (j < 0 || u.d < per[j].from || u.d > per[j].to) continue; const g = UNW.get(u.c) || {}; g[j] = (g[j] || 0) + u.q; UNW.set(u.c, g); }
+  const cats = new Set(P.cats), o = { sel: sel(), from: P.from, to: P.to, per, cov: P.cov, cfg: CFG, lim: P.lim, rules: K.rules }, rows = [];
   for (const it of IT) {
     if (!cats.has(it.k)) continue;
-    const u = UNW.get(it.c), r = plan(D, it, o, ROADS, u ? Object.fromEntries(Object.entries(u).map(([b, q]) => [B.indexOf(b), q])) : {});
+    const r = plan(D, it, o, ROADS, UNW.get(it.c));
     if (r.b.some(c => c.on && (c.need || c.s > 0 || c.st)) || E[it.c]) { r.key = it.key; rows.push(redo(r)); }
   }
   const left = r => Math.min(...r.b.filter(c => c.on).map(c => c.need ? (Math.max(0, c.st) + c.road) / Math.max(c.rate, 1e-4) : 1e6)), tot = r => sum(r.b, c => c.need);
@@ -44,11 +47,13 @@ const shown = () => { const q = nrm(UI.q).split(" ").filter(Boolean); return ROW
 const LIM = { none: ["من غير حدود", "الكمية = بيع الفرع اليومي × أيام التغطية، ناقص الرصيد واللي في الطريق. مفيش حد أدنى ولا أقصى، والفرع اللي مش بيبيع الصنف ممكن يدّي كل اللي عنده."],
   min: ["الحد الأدنى بس", "كل فرع يوصل على الأقل للحد الأدنى بتاعه حتى لو التغطية طلعت أقل، ومفيش فرع بيدّي لفرع تاني لو هينزل عن الحد الأدنى بتاعه، وبيسيب لنفسه علبة على الأقل."],
   both: ["الأدنى والأقصى", "زي الحد الأدنى، وكمان رصيد الفرع بعد الطلبية ما يعدّيش الحد الأقصى حتى لو التغطية طالبة أكتر."] };
+// one line per chosen pharmacy: from, to, and the number of days between them (typing the days moves the start and keeps the end)
+const eachH = () => `<div class="row" style="margin-bottom:10px"><span class="small mute">نفس عدد الأيام للكل، وكل فرع بتاريخ نهايته:</span>${[30, 60, 90, 180].map(n => chip("eper", n, P.br.every(b => len(perOf(b)) === n), n + " يوم")).join("")}</div><div class="ea">${P.br.map(b => { const x = perOf(b), i = B.indexOf(b), d = f => `<input type="date" data-e="${f}" data-j="${i}" value="${x[f]}" min="${D[0].from}" max="${D[0].to}" aria-label="${esc(b)} ${f === "from" ? "من" : "إلى"}">`; return `<div><b>${esc(b)}</b><label>من ${d("from")}</label><label>إلى ${d("to")}</label><label><input class="day" type="number" inputmode="numeric" min="1" max="365" data-e="n" data-j="${i}" value="${len(x)}" aria-label="${esc(b)}: عدد الأيام"> يوم</label></div>`; }).join("")}</div><div class="exp">كل فرع معدله بيتحسب من بيع فترته هو، وبعدين الطلبية كلها بتطلع مجمّعة بنفس أيام التغطية. البيع اليومي موجود من ${D[0].from} لحد ${D[0].to}.</div>`;
 function formH() {
   const last = days(), end = P.to === D[0].to, L = P.lim;
   return `<div class="card">
 <div class="bsec"><div class="stp"><i>1</i>هتعمل الطلبية لأنهي فروع؟</div><div class="pk"><button type="button" data-a="br" data-k="*" aria-pressed="${P.br.length === B.length}"><b>كل الفروع</b><small>${B.length} فروع</small></button>${B.map(b => { const o = OPEN.filter(o => o.br === b).sort((x, y) => y.at - x.at)[0]; return `<button type="button" data-a="br" data-k="${esc(b)}" aria-pressed="${P.br.includes(b)}"><b>${esc(b)}</b><small>${o ? `عنده طلبية مفتوحة من ${when(o.at).slice(5, 10)}` : "مفيش طلبية مفتوحة"}</small></button>`; }).join("")}</div></div>
-<div class="bsec flds"><div><div class="stp"><i>2</i>معدل الاستهلاك من بيع أي فترة؟</div><div class="row"><label for="dn">آخر</label><input class="day" id="dn" type="number" inputmode="numeric" min="1" max="365" value="${last}"><span>يوم</span>${[30, 60, 90, 180].map(n => chip("per", n, end && last === n, n + " يوم")).join("")}</div><div class="row small" style="margin-top:8px"><label for="f">أو من</label><input type="date" id="f" value="${P.from}" min="${D[0].from}" max="${D[0].to}"><label for="t">إلى</label><input type="date" id="t" value="${P.to}" min="${D[0].from}" max="${D[0].to}"></div></div>
+<div class="bsec flds"><div${P.each ? ' class="wide"' : ""}><div class="stp"><i>2</i>معدل الاستهلاك من بيع أي فترة؟</div><div class="row" style="margin-bottom:10px">${chip("each", "", !P.each, "فترة واحدة لكل الفروع")}${chip("each", "1", P.each, "كل فرع بفترته")}</div>${P.each ? eachH() : `<div class="row"><label for="dn">آخر</label><input class="day" id="dn" type="number" inputmode="numeric" min="1" max="365" value="${last}"><span>يوم</span>${[30, 60, 90, 180].map(n => chip("per", n, end && last === n, n + " يوم")).join("")}</div><div class="row small" style="margin-top:8px"><label for="f">أو من</label><input type="date" id="f" value="${P.from}" min="${D[0].from}" max="${D[0].to}"><label for="t">إلى</label><input type="date" id="t" value="${P.to}" min="${D[0].from}" max="${D[0].to}"></div>`}</div>
 <div><div class="stp"><i>3</i>الطلبية تغطي قد إيه؟</div><div class="row"><input class="day" id="cv" type="number" inputmode="numeric" min="1" max="365" value="${P.cov}" aria-label="أيام التغطية"><span>يوم</span>${[[15, "نص شهر"], [30, "شهر"], [45, "شهر ونص"], [60, "شهرين"]].map(([n, t]) => chip("cov", n, P.cov === n, t)).join("")}</div></div></div>
 <div class="bsec flds"><div><div class="stp"><i>4</i>الفئات</div><div class="row">${chip("cat", "*", P.cats.length === CATS.length, "الكل")}${CATS.map(c => chip("cat", c, P.cats.includes(c), c)).join("")}</div></div>
 <div><div class="stp"><i>5</i>تحافظ على الحد الأدنى والأقصى؟</div><div class="row">${Object.entries(LIM).map(([k, [t]]) => chip("lim", k, L.mode === k, t)).join("")}</div>
@@ -78,10 +83,10 @@ function rowH(r) {
 // why the giver can give it (same wording as the pharmacist's screen)
 const giveWhy = (g, q) => `رصيده ${fm(g.st)}${g.bad ? ` (منهم ${fm(g.bad)} منتهي أو قريب الانتهاء)` : ""}، ${g.why === "min" ? `بيسيب لنفسه ${fm(g.keep)} (الحد الأدنى)` : g.why === "own" ? `بيسيب لنفسه ${fm(g.keep)} (تغطية الطلبية دي)` : g.keep ? `بيسيب لنفسه ${fm(g.keep)} (تغطية ${fm(g.c)} يوم)` : g.sold ? "مش محجوز له حاجة" : `ما باعش منه في آخر ${fm(g.d)} يوم`}، ويتبقى عنده ${fm(g.st - q)}.`;
 function detH(r) {
-  const ln = (t, v) => `<div class="l"><span>${t}</span><b>${v}</b></div>`, k = esc(r.c);
+  const pd = c => P.each && c.on ? `<div class="small mute" style="margin-bottom:4px">بيع من ${perOf(B[c.j]).from} إلى ${perOf(B[c.j]).to}</div>` : "", ln = (t, v) => `<div class="l"><span>${t}</span><b>${v}</b></div>`, k = esc(r.c);
   return `<div class="dg">${r.b.map(c => {
     const give = Object.entries(c.give), cv = c.rate ? Math.floor((Math.max(0, c.st) + c.road) / c.rate) : null, gives = give.length ? `<div class="al" style="background:var(--vibg);color:#3f2585">يقدر يدّي ${give.map(([j, q]) => `<b>${fm(q)}</b> لـ${esc(B[j])}`).join("، ")}<div class="small">${giveWhy(c.g, sum(give, x => x[1]))}</div></div>` : "";
-    const base = ln("باع في الفترة", fm(c.s)) + ln("معدله في الشهر", fm(c.rate * 30)) + ln("رصيده", fm(c.st)) + (c.road ? ln("في الطريق له", "+" + fm(c.road)) : "") + (c.mn ? ln(c.mx ? "الحد الأدنى / الأقصى" : "الحد الأدنى", fm(c.mn) + (c.mx ? " / " + fm(c.mx) : "")) : "");
+    const base = pd(c) + ln("باع في الفترة", fm(c.s)) + ln("معدله في الشهر", fm(c.rate * 30)) + ln("رصيده", fm(c.st)) + (c.road ? ln("في الطريق له", "+" + fm(c.road)) : "") + (c.mn ? ln(c.mx ? "الحد الأدنى / الأقصى" : "الحد الأدنى", fm(c.mn) + (c.mx ? " / " + fm(c.mx) : "")) : "");
     const tags = [cv != null ? `<span class="tag ${cv < 7 ? "t-bad" : cv < P.cov ? "t-warn" : "t-ok"}">يكفي ${fm(cv)} يوم</span>` : "", c.st < 0 ? '<span class="tag t-bad">رصيد سالب، راجعه</span>' : "", c.out ? `<span class="tag t-warn">كان خلصان ${c.out} يوم</span>` : "", c.u ? `<span class="tag t-inf">اتخصم ${fm(c.u)} بيع غير مرغوب</span>` : "", c.on && c.by === "min" ? '<span class="tag t-inf">اترفع للحد الأدنى</span>' : c.on && c.by === "max" ? '<span class="tag t-inf">وقف عند الحد الأقصى</span>' : ""].filter(Boolean).join(" ");
     if (!c.on) return `<div class="dc"><h3>${esc(B[c.j])} <span class="small mute">مش في الطلبية</span></h3>${base}${tags}${gives}</div>`;
     return `<div class="dc"><h3>${esc(B[c.j])} <span class="tag ${c.need ? "t-inf" : "t-ok"}">${c.need ? `محتاج ${fm(c.need)}` : "مكتفي"}</span></h3>${base}${tags}
@@ -109,7 +114,7 @@ function routesH() {
 const jobs = () => sel().map(j => { const L = linesOf(ROWS, j, WHY); return { j, b: B[j], L, n: L.filter(l => l.q > 0).length, q: sum(L, l => l.q), tr: L.flatMap(l => Object.entries(l.t).map(([g, q]) => ({ to: B[g], code: l.c, name: l.n, qty: q }))) }; }).filter(x => x.n || x.tr.length);
 function reviewH() {
   const J = jobs(), todo = J.filter(x => !SENT.includes(x.b)), t = totals(ROWS), can = S.owner || S.can("ord");
-  return `<div class="card"><h2>راجع الطلبية المجمّعة</h2><p style="margin:4px 0 12px">معدل الاستهلاك من ${P.from} إلى ${P.to}، وتغطية ${P.cov} يوم، ${P.cats.length === CATS.length ? "كل الفئات" : esc(P.cats.join("، "))}. الحدود: ${LIM[P.lim.mode][0]}.</p>${J.map(x => { const o = OPEN.filter(o => o.br === x.b); return `<div class="li"><span><b>${esc(x.b)}</b> ${SENT.includes(x.b) ? '<span class="tag t-ok">✓ اتبعتت</span>' : ""}<div class="small mute">${fm(x.n)} صنف هتشتريهم${x.tr.length ? `، و${fm(x.tr.length)} طلب تحويل (${fm(sum(x.tr, y => y.qty))} علبة)` : ""}</div>${o.length && !SENT.includes(x.b) ? `<div class="wn" style="margin-top:4px">الفرع عنده طلبية مفتوحة من ${when(o.sort((a, b) => b.at - a.at)[0].at).slice(0, 10)}. الصنف المتكرر هيتحسب في «طلبيات الفروع» من الأحدث بس.</div>` : ""}</span><b class="n">${fm(x.q)} علبة</b></div>`; }).join("") || '<p class="mute">الطلبية فاضية.</p>'}
+  return `<div class="card"><h2>راجع الطلبية المجمّعة</h2><p style="margin:4px 0 12px">معدل الاستهلاك ${P.each ? "لكل فرع بفترته" : `من ${P.from} إلى ${P.to}`}، وتغطية ${P.cov} يوم، ${P.cats.length === CATS.length ? "كل الفئات" : esc(P.cats.join("، "))}. الحدود: ${LIM[P.lim.mode][0]}.</p>${J.map(x => { const o = OPEN.filter(o => o.br === x.b); return `<div class="li"><span><b>${esc(x.b)}</b> ${SENT.includes(x.b) ? '<span class="tag t-ok">✓ اتبعتت</span>' : ""}<div class="small mute">${fm(x.n)} صنف هتشتريهم${x.tr.length ? `، و${fm(x.tr.length)} طلب تحويل (${fm(sum(x.tr, y => y.qty))} علبة)` : ""}${P.each ? `. معدله من ${perOf(x.b).from} إلى ${perOf(x.b).to} (${fm(len(perOf(x.b)))} يوم)` : ""}</div>${o.length && !SENT.includes(x.b) ? `<div class="wn" style="margin-top:4px">الفرع عنده طلبية مفتوحة من ${when(o.sort((a, b) => b.at - a.at)[0].at).slice(0, 10)}. الصنف المتكرر هيتحسب في «طلبيات الفروع» من الأحدث بس.</div>` : ""}</span><b class="n">${fm(x.q)} علبة</b></div>`; }).join("") || '<p class="mute">الطلبية فاضية.</p>'}
 ${t.can > t.got ? `<div class="wn" style="margin-top:10px">لسه فيه ${fm(t.can - t.got)} علبة تنفع تتدوّر وانت ما اعتمدتهاش، فهتتشترى.</div>` : ""}</div>
 <div class="card"><b>لما تبعت:</b> كل فرع هتتسجل له طلبية باسمك في «طلبيات الفروع»، وطلبات التحويل المعتمدة هتوصل للفروع اللي هتدّي عشان توافق عليها.</div>
 <div class="row">${can ? `<button type="button" class="btn" data-a="send" ${busy || !todo.length ? "disabled" : ""}>${busy ? "جارٍ الإرسال…" : "اعتمد وابعت"}</button>` : '<span class="mute">الإرسال محتاج صلاحية «اعمل طلبية الفرع». تقدر تنزّلها Excel.</span>'}<button type="button" class="btn s" data-a="xls">نزّل Excel</button><button type="button" class="btn s" data-a="v" data-k="items">ارجع عدّل</button></div>`;
@@ -119,7 +124,7 @@ async function send() {
   if (big) return toast(`طلبات تحويل ${big.b} كتير (${big.tr.length}). أقصى عدد ${MAX_TR} للفرع في المرة، فقلّل الفئات أو الغي جزء.`);
   busy = true; render(); let bad = "";
   for (const x of J) {
-    try { await sendOrder({ br: x.b, cov: P.cov, from: P.from, to: P.to, cats: CATS.filter(c => P.cats.includes(c)), lines: x.L.map(l => pack(l, B)), byName: ("طلبية مجمّعة · " + (S.name || "الإدارة")).slice(0, 80) }, x.tr); SENT.push(x.b); save(); }
+    try { await sendOrder({ br: x.b, cov: P.cov, ...perOf(x.b), cats: CATS.filter(c => P.cats.includes(c)), lines: x.L.map(l => pack(l, B)), byName: ("طلبية مجمّعة · " + (S.name || "الإدارة")).slice(0, 80) }, x.tr); SENT.push(x.b); save(); }
     catch (e) { bad = x.b; break; }
   }
   busy = false; if (bad) { render(); return toast(`طلبية ${bad} ما اتبعتتش. اتأكد من الإنترنت ودوس تاني، واللي اتبعت مش هيتكرر.`); }
@@ -133,7 +138,7 @@ async function excel() {
   const wb = X.utils.book_new(), add = (n, a) => { const ws = X.utils.aoa_to_sheet(a); ws["!cols"] = a[0].map((_, i) => ({ wch: i === 1 ? 42 : 14 })); X.utils.book_append_sheet(wb, ws, n); }, js = sel(), L = ROWS.filter(r => r.b.some(c => c.need || c.q)), r1 = v => Math.round(v * 10) / 10;
   wb.Workbook = { Views: [{ RTL: true }] };
   add("الشراء المجمّع", [["الكود", "الصنف", "الفئة", ...js.map(j => B[j]), "إجمالي الشراء", "إجمالي الاحتياج", "ينفع يتدوّر", "تدوير معتمد"], ...L.map(r => [r.c, r.n, r.k, ...js.map(j => r.b[j].q), sum(r.b, c => c.q), sum(r.b, c => c.need), sum(r.b, c => c.can), sum(r.b, c => c.got)])]);
-  add("تفاصيل كل فرع", [["الكود", "الصنف", "الفئة", "الفرع", "باع في الفترة", "معدل الشهر", "الرصيد", "في الطريق", "الحد الأدنى", "الحد الأقصى", "الاحتياج", "تدوير معتمد", "هتشتري"], ...L.flatMap(r => r.b.filter(c => c.on && (c.need || c.q)).map(c => [r.c, r.n, r.k, B[c.j], r1(c.s), r1(c.rate * 30), r1(c.st), r1(c.road) || "", c.mn || "", c.mx || "", c.need, c.got || "", c.q]))]);
+  add("تفاصيل كل فرع", [["الكود", "الصنف", "الفئة", "الفرع", "المعدل من", "المعدل إلى", "باع في الفترة", "معدل الشهر", "الرصيد", "في الطريق", "الحد الأدنى", "الحد الأقصى", "الاحتياج", "تدوير معتمد", "هتشتري"], ...L.flatMap(r => r.b.filter(c => c.on && (c.need || c.q)).map(c => [r.c, r.n, r.k, B[c.j], perOf(B[c.j]).from, perOf(B[c.j]).to, r1(c.s), r1(c.rate * 30), r1(c.st), r1(c.road) || "", c.mn || "", c.mx || "", c.need, c.got || "", c.q]))]);
   add("التدوير بين الفروع", [["الكود", "الصنف", "من فرع", "إلى فرع", "الكمية", "الحالة"], ...routes().flatMap(g => g.L.map(x => [x.r.c, x.r.n, B[g.from], B[g.to], x.q, x.on ? "معتمد" : "مقترح"]))]);
   X.writeFile(wb, `طلبية-مجمّعة-${when(Date.now()).slice(0, 10)}.xlsx`);
 }
@@ -154,14 +159,17 @@ const find = c => ROWS.find(r => r.c === c);
 async function again() { if (!ROWS) return save(), render(); await calc(); }   // a new choice recalculates at once; what he typed or accepted stays
 async function calc() { if (busy) return; busy = true; render(); try { await build(); } finally { busy = false; } render(); }
 function clampP() { const { from, to } = D[0]; for (const k of ["from", "to"]) if (!P[k] || P[k] < from) P[k] = from; else if (P[k] > to) P[k] = to; if (P.from > P.to) P.from = P.to; }
+function setOwn(b, x) { const { from, to } = D[0], in_ = d => d < from ? from : d > to ? to : d; x = { from: in_(x.from), to: in_(x.to) }; if (x.from > x.to) x.from = x.to; P.own[b] = x; }
+const ownDays = (b, n) => { const { to } = perOf(b), from = dayStr(dayNo(to) - n + 1); setOwn(b, { from, to }); return from >= D[0].from; }, SHORT = () => toast(`البيع اليومي موجود من ${D[0].from}، فالفترة وقفت عندها.`);
 const lastDays = n => { P.to = D[0].to; P.from = dayStr(dayNo(P.to) - Math.min(365, Math.max(1, n)) + 1); clampP(); };
 const flip = (a, all, k) => k === "*" ? (a.length === all.length ? a : [...all]) : a.includes(k) ? (a.length > 1 ? a.filter(x => x !== k) : a) : all.filter(x => a.includes(x) || x === k);
 
 document.addEventListener("click", async e => {
   const el = e.target.closest("[data-a]"); if (!el || busy) return; const { a, k, b, j } = el.dataset;
-  if (SENT.length && ["br", "per", "cov", "cat", "lim", "by", "t", "allt", "rall", "rst"].includes(a)) return toast("جزء من الطلبية اتبعت. كمّل الإرسال الأول من «راجع وابعت».");
+  if (SENT.length && ["br", "per", "each", "eper", "cov", "cat", "lim", "by", "t", "allt", "rall", "rst"].includes(a)) return toast("جزء من الطلبية اتبعت. كمّل الإرسال الأول من «راجع وابعت».");
   if (a === "br") { if (k !== "*" && P.br.length === 1 && P.br[0] === k) return toast("لازم فرع واحد على الأقل."); P.br = flip(P.br, B, k); UI.br = ""; again(); }
-  else if (a === "per") { lastDays(+k); again(); } else if (a === "cov") { P.cov = +k; again(); } else if (a === "cat") { P.cats = flip(P.cats, CATS, k); again(); }
+  else if (a === "per") { lastDays(+k); again(); } else if (a === "each") { P.each = !!k; if (k) for (const b of B) if (!P.own[b]) setOwn(b, { from: P.from, to: P.to }); again(); }
+  else if (a === "eper") { if (!P.br.map(b => ownDays(b, +k)).every(Boolean)) SHORT(); again(); } else if (a === "cov") { P.cov = +k; again(); } else if (a === "cat") { P.cats = flip(P.cats, CATS, k); again(); }
   else if (a === "lim") { P.lim.mode = k; if (k === "none" && UI.f === "lim") UI.f = "need"; again(); } else if (a === "by") { P.lim.by = k; again(); }
   else if (a === "build") { await calc(); $("res").scrollIntoView({ behavior: "smooth" }); }
   else if (a === "v") { UI.v = k; UI.open = ""; render(); if (k === "review") scrollTo(0, 0); }
@@ -176,8 +184,9 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("change", e => {
   const t = e.target, d = t.dataset; if (busy) return;
-  if (d.q != null || d.t != null || ["dn", "cv", "mn", "mx", "f", "t"].includes(t.id)) if (SENT.length) { toast("جزء من الطلبية اتبعت. كمّل الإرسال الأول من «راجع وابعت»."); return render(); }
-  if (d.t != null) { const r = find(d.t); accept(r, r.b[d.b], d.j, t.checked); save(); render(); }
+  if (d.q != null || d.t != null || d.e || ["dn", "cv", "mn", "mx", "f", "t"].includes(t.id)) if (SENT.length) { toast("جزء من الطلبية اتبعت. كمّل الإرسال الأول من «راجع وابعت»."); return render(); }
+  if (d.e) { const b = B[d.j], x = perOf(b); if (d.e === "n") { if (!ownDays(b, Math.min(365, int(t.value) || 90))) SHORT(); } else if (t.value) setOwn(b, { ...x, [d.e]: t.value }); again(); }
+  else if (d.t != null) { const r = find(d.t); accept(r, r.b[d.b], d.j, t.checked); save(); render(); }
   else if (d.q != null) { const r = find(d.q), c = r.b[d.b], x = eOf(r, c, true).raw, v = int(t.value); if (t.value === "" || v === c.net) delete x.q; else x.q = v; redo(r); save(); render(); }
   else if (t.id === "dn") { lastDays(int(t.value) || 90); again(); } else if (t.id === "cv") { P.cov = Math.min(365, int(t.value) || 30); again(); }
   else if (t.id === "mn" || t.id === "mx") { P.lim[t.id] = Math.min(365, int(t.value) || (t.id === "mn" ? 15 : 60)); if (P.lim.mx < P.lim.mn) P.lim[t.id === "mn" ? "mx" : "mn"] = P.lim[t.id]; again(); }
@@ -199,8 +208,8 @@ async function loadOpen() {
   B = D[0].branches; const at = B.map(b => K.branches.indexOf(b)), pick = (a, z) => at.map(i => a[i] ?? z);
   if (D.some((d, j) => d.branch !== B[j]) || at.includes(-1)) return msg("بيانات الفروع مش متطابقة دلوقتي.", "حاول كمان شوية، ولو استمرت بلّغ الإدارة.");
   IT = K.items.map(x => ({ c: x.c, n: x.n, k: catOf(x.k), st: pick(x.st, 0), mo: pick(x.mo, 0), cl: pick(x.cl, ""), mn: pick(x.mn, 0), key: nrm([x.n, x.c, x.bc].join(" ")) })); ROADS = at.map(i => roadTo(K, i));
-  P = { br: [...B], from: dayStr(dayNo(D[0].to) - 89), to: D[0].to, cov: 30, cats: ["دواء"], lim: { mode: "min", by: "move", mn: 15, mx: 60 } };
+  P = { br: [...B], from: dayStr(dayNo(D[0].to) - 89), to: D[0].to, each: false, own: {}, cov: 30, cats: ["دواء"], lim: { mode: "min", by: "move", mn: 15, mx: 60 } };
   let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (d && d.P) { P = { ...P, ...d.P, lim: { ...P.lim, ...d.P.lim } }; P.br = P.br.filter(b => B.includes(b)); if (!P.br.length) P.br = [...B]; E = d.E || {}; SENT = d.SENT || []; if (d.last && P.to === d.last && !SENT.length) lastDays(days()); }   // «آخر 90 يوم» keeps following the newest day
+  if (d && d.P) { P = { ...P, ...d.P, lim: { ...P.lim, ...d.P.lim } }; P.br = P.br.filter(b => B.includes(b)); if (!P.br.length) P.br = [...B]; E = d.E || {}; SENT = d.SENT || []; if (d.last && P.to === d.last && !SENT.length) lastDays(days()); if (d.last && !SENT.length) for (const [b, x] of Object.entries(P.own)) if (x.to === d.last) { const n = len(x); x.to = D[0].to; ownDays(b, n); } }   // «آخر 90 يوم» keeps following the newest day
   clampP(); logAct("فتح عمل طلبيات مجمّعة"); if (d && d.on) await calc(); else render();
 })();
