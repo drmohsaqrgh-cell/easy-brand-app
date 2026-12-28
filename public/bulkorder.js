@@ -220,7 +220,7 @@ async function loadOpen() {
 (async () => {
   $("home").href = dq("./"); S = await getSession();
   if (!S) return window.EB_FAST ? EB_FAST.redirectToLogin() : location.replace(dq("./"));
-  if (S.kind === "blocked" || !S.can("ord_mgr") || S.scope !== "all") return msg("ليس لديك صلاحية على هذه الشاشة.", "راجع الإدارة.");
+  if (S.kind === "blocked" || S.kind === "branch" || !S.can("ord_mgr") || S.scope !== "all") return msg("ليس لديك صلاحية على هذه الشاشة.", "راجع الإدارة.");
   msg("جارٍ تحميل بيع ورصيد كل الفروع…");
   try { [K, D, CFG] = await Promise.all([loadStock(S), loadAllSales(S), loadRates(), loadOpen()]); } catch (e) { return msg("تعذّر تحميل البيانات.", "اتأكد من الإنترنت وافتح الشاشة من جديد."); }
   if (!K || !D) return msg("بيانات كل الفروع مش متاحة لحسابك.", "راجع الإدارة.");
