@@ -26,12 +26,16 @@ export function shape(m, w, h) {
   const keep = new Uint8Array(w * h); for (let i = 0; i < keep.length; i++) keep[i] = a.lab[i] && a.area[a.lab[i]] >= big * .08 ? 1 : 0;
   // holes inside the box belong to it (white parts of a white box): what is empty and does not reach the sides
   const e = areas(w, h, i => !keep[i]), out = new Set(); for (let x = 0; x < w; x++) out.add(e.lab[x]).add(e.lab[(h - 1) * w + x]); for (let y = 0; y < h; y++) out.add(e.lab[y * w]).add(e.lab[y * w + w - 1]); out.delete(0);
-  const solid = keep.map((v, i) => v || !out.has(e.lab[i]) ? 1 : 0), near = morph(keep, w, h, 2, true), inner = morph(solid, w, h, 2, false), al = new Float32Array(w * h);
+  const seen = keep.map((v, i) => v || !out.has(e.lab[i]) ? 1 : 0), solid = seen.slice();
+  // a part of the box as pale as the table is lost by the model (the silver half of a Panadol box): what has the box on both sides of it,
+  // in its row or its column, belongs to the box. The shoulders of a bottle have it on one side only and stay out.
+  for (const [n1, n2, at] of [[h, w, (l, k) => l * w + k], [w, h, (l, k) => k * w + l]]) for (let l = 0; l < n1; l++) { let f = -1, z = -1; for (let k = 0; k < n2; k++) if (seen[at(l, k)]) { if (f < 0) f = k; z = k; } if (f >= 0) for (let k = f; k <= z; k++) solid[at(l, k)] = 1; }
+  const near = morph(keep, w, h, 2, true), inner = morph(solid, w, h, 2, false), al = new Float32Array(w * h);
   let x0 = w, y0 = h, x1 = 0, y1 = 0, n = 0; const side = [];
   for (let y = 0; y < h; y++) { let l = -1, r = -1; for (let x = 0; x < w; x++) { const i = y * w + x; al[i] = Math.max(inner[i], near[i] * Math.min(1, Math.max(0, (m[i] - .35) / .4)));   // clean edge, no grey halo
-      if (solid[i]) { n++; if (l < 0) l = x; r = x; } } if (l >= 0) { side.push([l, y], [r + 1, y], [l, y + 1], [r + 1, y + 1]); x0 = Math.min(x0, l); x1 = Math.max(x1, r + 1); y0 = Math.min(y0, y); y1 = y + 1; } }
+      if (solid[i]) { n += seen[i]; if (l < 0) l = x; r = x; } } if (l >= 0) { side.push([l, y], [r + 1, y], [l, y + 1], [r + 1, y + 1]); x0 = Math.min(x0, l); x1 = Math.max(x1, r + 1); y0 = Math.min(y0, y); y1 = y + 1; } }
   const cutOff = (x0 <= 1) + (y0 <= 1) + (x1 >= w - 1) + (y1 >= h - 1);
-  return { al, x0, y0, x1, y1, ok: cutOff <= 1 && n / (w * h) >= .08 && n / hullArea(side) >= .965 };
+  return { al, x0, y0, x1, y1, ok: cutOff <= 1 && n / (w * h) >= .08 && n / hullArea(side) >= .965 }; // sure only by what the model saw by itself
 }
 export async function cutter(model, { ort, sharp }) {
   const net = await ort.InferenceSession.create(model, { enableCpuMemArena: false, intraOpNumThreads: 2 });

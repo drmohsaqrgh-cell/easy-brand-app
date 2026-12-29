@@ -205,18 +205,19 @@ async function check(i, bc, draw) {
   frame(i, `<div class="sb"><div class="pic" style="margin-bottom:10px"><img src="${shotUrl}" alt="الصورة اللي اتصورت"></div>
     <div class="card"><div class="nm">${esc(D.items[i][1])}</div><div class="small">الاسم والتركيز والحجم على العلبة لازم يكونوا زي السطر ده.</div></div>
     <div class="card chk">${line(bc, "الباركود مطابق", "من غير باركود، الإدارة هتراجع الحجم والتركيز")}${line(q.sharp, "الصورة واضحة", "الصورة ممكن تكون مهزوزة، كبّرها واتأكد")}${line(q.light, "الإضاءة كويسة", "الإضاءة ضعيفة")}</div>
-    <button class="btn pri wide" type="button" id="s_ok">${QUEUE ? "ابعت وافتح الصنف اللي بعده" : "ابعت الصورة"}</button><button class="btn sec wide" type="button" id="s_re">صوّر تاني</button><div class="small" style="text-align:center">الصورة بتظهر في التطبيق بعد موافقة الإدارة.</div></div>`);
+    <button class="btn pri wide" type="button" id="s_ok">${QUEUE ? "ابعت وافتح الصنف اللي بعده" : "ابعت الصورة"}</button><button class="btn sec wide" type="button" id="s_turn">↺ لِفّ الصورة لو الكلام نايم</button><button class="btn sec wide" type="button" id="s_re">صوّر تاني</button><div class="small" style="text-align:center">الصورة بتظهر في التطبيق بعد موافقة الإدارة.</div></div>`);
   $("shoot").scrollTop = 0;
   $("s_re").onclick = () => camera(i, bc);
+  $("s_turn").onclick = () => check(i, bc, t => { t.translate(0, SIZE); t.rotate(-Math.PI / 2); t.drawImage(cv, 0, 0); t.setTransform(1, 0, 0, 1, 0, 0); });
   $("s_ok").onclick = async () => {
-    $("s_ok").disabled = $("s_re").disabled = true; $("s_ok").textContent = "جارٍ الإرسال…";
+    $("s_ok").disabled = $("s_re").disabled = $("s_turn").disabled = true; $("s_ok").textContent = "جارٍ الإرسال…";
     const x = D.items[i], list = listed(), at = list.findIndex(r => r.i === i), next = QUEUE ? list.slice(at + 1).find(r => r.status !== "new") : null;
     try {
       await STORE.send(String(x[0]), { name: String(x[1]).slice(0, 200), br: mine() || "الإدارة", byName: String(S.name || "").slice(0, 80), bc, note: "" }, blob);
       close(); toast(next ? "اتبعتت الصورة ✓ ده الصنف اللي بعده" : "اتبعتت الصورة ✓"); if (next) start(next.i);
     } catch (e) {
       if (e && e.code === "permission-denied") { close(); return toast("الصورة ما اتبعتتش: الصنف ده اتصوّر من فرع تاني، أو الحساب مالوش صلاحية."); }
-      $("s_ok").disabled = $("s_re").disabled = false; $("s_ok").textContent = "ابعت تاني"; toast("ما اتبعتتش. اتأكد من الإنترنت وحاول تاني.");
+      $("s_ok").disabled = $("s_re").disabled = $("s_turn").disabled = false; $("s_ok").textContent = "ابعت تاني"; toast("ما اتبعتتش. اتأكد من الإنترنت وحاول تاني.");
     }
   };
 }
