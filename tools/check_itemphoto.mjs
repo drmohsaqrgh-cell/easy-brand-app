@@ -1,6 +1,6 @@
 // node tools/check_itemphoto.mjs : the rules of «صوّر الأصناف» on invented data
 import assert from "node:assert/strict";
-import { rowsFor, summary, cropOf, quality, codesOf } from "../public/itemphoto-calc.js";
+import { rowsFor, summary, cropOf, quality, codesOf, haveOf } from "../public/itemphoto-calc.js";
 const D = { branches: ["أ", "ب"], items: [["1", "A", "دواء"], ["2", "B", "دواء"], ["3", "C", "تجميل"], ["4", "D", "دواء"], ["5", "E", "دواء"], ["a/b", "F", "دواء"]],
   stock: [[0, [5, 0], [1, 9]], [1, [2, 2], [8, 0]], [2, [3, 3], [50, 1]], [3, [1, 0], [2, 0]], [4, [0, 4], [99, 1]], [5, [9, 9], [1, 1]]] };
 const med = c => c === "دواء", codes = o => rowsFor(D, { cat: med, ...o }).map(r => r.code);
@@ -20,4 +20,5 @@ assert.equal(img(x => 125 + 95 * Math.sin(x / 40 * 2 * Math.PI)).sharp, false);
 assert.equal(img(() => 20).light, false);
 assert.deepEqual(codesOf([["x"], ["كود الصنف", "اسم"], [1, "a"], ["2", "b"], ["2", "b"], ["99", "?"], []], new Map([["1", 0], ["2", 1]])), ["1", "2"]);
 assert.deepEqual(codesOf([["code"], ["1"]], new Map([["1", 0]])), []);
+assert.deepEqual([...haveOf({ ph: { c: ["1", "2.3"] } })], ["1", "2"]); assert.equal(haveOf({}), null);
 console.log("itemphoto: all checks passed");

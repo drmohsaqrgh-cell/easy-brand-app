@@ -8,7 +8,7 @@
 import { getSession, logoutAll, logAct } from "./auth.js";
 import { auth, db } from "./common.js";
 import { onSnapshot, collection, query, where, doc, getDoc, writeBatch, setDoc, serverTimestamp, Timestamp, Bytes } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { rowsFor, summary, quality, cropOf, codesOf, MED } from "./itemphoto-calc.js";
+import { rowsFor, summary, quality, cropOf, codesOf, haveOf, MED } from "./itemphoto-calc.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -85,7 +85,7 @@ async function loadItems(keys, uid) {
 }
 
 // ---------- state ----------
-let S = null, D = null, META = new Map(), HAVE = null, REV = false, SHOOT = false, ERR = "", IX = new Map();
+let S = null, D = null, META = new Map(), HAVE = null, LISTED = null, REV = false, SHOOT = false, ERR = "", IX = new Map();
 const UI = { tab: "shoot", br: "", cat: MED, q: "", n: 40, rv: "new", rn: 12 };
 const PIC = new Map();   // pictures already read in this visit: code|upd -> url
 const mine = () => S.scope && S.scope !== "all" ? S.scope : UI.br;
@@ -232,7 +232,7 @@ function revHtml() {
   else { const m = new Map(); for (const r of all) { const x = m.get(r.br) || { new: 0, ok: 0, redo: 0 }; x[r.status]++; m.set(r.br, x); }
     h = [...m].sort((a, b) => b[1].ok - a[1].ok).map(([b, x]) => `<div class="card it"><div class="m"><b>${esc(b)}</b></div><span class="tag o">موافقة ${fm(x.ok)}</span><span class="tag w">مستنية ${fm(x.new)}</span><span class="tag r">تاني ${fm(x.redo)}</span></div>`).join("") || '<div class="card empty">لسه مفيش صور.</div>'; }
   return `<div class="kp"><div class="k"><b class="num">${fm(todo.length)}</b><span class="small">صنف لسه محتاج صورة</span></div><div class="k"><b class="num" style="color:var(--warn)">${fm(k.new.length)}</b><span class="small">مستنية الموافقة</span></div><div class="k"><b class="num" style="color:var(--ok)">${fm(k.ok.length)}</b><span class="small">اتوافق عليها</span></div><div class="k"><b class="num" style="color:var(--bad)">${fm(k.redo.length)}</b><span class="small">مطلوب تصويرها تاني</span></div></div>
-   <div class="card it"><div class="m"><b>${HAVE ? `<span class="num">${fm(HAVE.size)}</span> صنف ليهم صورة من قبل، ومش بيتطلبوا من الفروع` : "حمّل قائمة الأصناف اللي ليها صورة من قبل"}</b><div class="small">من ملف Excel «ربط الصور بالأكواد»، أول صفحة.</div></div><button class="btn sec" type="button" id="r_have">${HAVE ? "تحديث القائمة" : "اختار الملف"}</button><input type="file" id="r_file" accept=".xlsx" hidden></div>
+   ${LISTED ? "" : `<div class="card it"><div class="m"><b>${HAVE ? `<span class="num">${fm(HAVE.size)}</span> صنف ليهم صورة من قبل، ومش بيتطلبوا من الفروع` : "حمّل قائمة الأصناف اللي ليها صورة من قبل"}</b><div class="small">من ملف Excel «ربط الصور بالأكواد»، أول صفحة.</div></div><button class="btn sec" type="button" id="r_have">${HAVE ? "تحديث القائمة" : "اختار الملف"}</button><input type="file" id="r_file" accept=".xlsx" hidden></div>`}
    <div class="seg">${seg.map(([v, l]) => `<button type="button" data-rv="${v}" aria-pressed="${UI.rv === v}">${l}</button>`).join("")}</div>${h}`;
 }
 const xlsx = () => window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -247,7 +247,7 @@ function bindRev() {
   document.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => { UI.rv = b.dataset.rv; UI.rn = 12; render(); });
   if ($("f_cat")) $("f_cat").onchange = e => { UI.cat = e.target.value; render(); };
   if ($("r_more")) $("r_more").onclick = () => { UI.rn += 12; render(); };
-  $("r_have").onclick = () => $("r_file").click(); $("r_file").onchange = e => e.target.files[0] && setHave(e.target.files[0]);
+  if ($("r_have")) $("r_have").onclick = () => $("r_file").click(); if ($("r_file")) $("r_file").onchange = e => e.target.files[0] && setHave(e.target.files[0]);
   document.querySelectorAll("[data-pic]").forEach(async el => {
     const c = el.dataset.pic, k = c + "|" + META.get(c).at;
     try { if (!PIC.has(k)) PIC.set(k, STORE.image(c)); const u = await PIC.get(k); el.innerHTML = u ? `<img src="${u}" alt="">` : "الصورة مش موجودة"; } catch (e) { PIC.delete(k); el.textContent = "تعذّر تحميل الصورة"; }
@@ -270,7 +270,7 @@ addEventListener("pagehide", stop);
   if (S.kind === "blocked" || !(SHOOT || REV)) { $("body").innerHTML = '<div class="card empty"><b>ليس لديك صلاحية على تصوير الأصناف.</b><div class="small">راجع الإدارة.</div></div>'; return; }
   if (!SHOOT) UI.tab = "rev";
   const [d, h] = await Promise.all([loadItems(S.keys || [], S.uid).catch(() => null), STORE.have().catch(() => null)]);
-  D = d && d.items ? d : null; HAVE = h ? new Set(h) : null;
+  D = d && d.items ? d : null; LISTED = haveOf(D); HAVE = LISTED || (h ? new Set(h) : null);   // the photos shown in the app (D.ph, see photo.js); the Excel list is only for data without them
   if (!D) { ERR = "تعذّر تحميل قائمة الأصناف. اتأكد من الإنترنت وافتح الشاشة تاني."; return render(); }
   IX = new Map(D.items.map((x, i) => [String(x[0]), i]));
   if (!cats().includes(MED)) UI.cat = "";

@@ -41,3 +41,6 @@ export function codesOf(rows, known) {
   const k = rows[h].findIndex(c => String(c || "").trim() === "كود الصنف");
   return [...new Set(rows.slice(h + 1).map(r => String((r || [])[k] ?? "").trim()).filter(c => known.has(c)))];
 }
+
+// Items whose photo the app already shows: D.ph.c = ["code" | "code.version"] inside the inventory data; null when the data has none
+export const haveOf = D => D && D.ph && Array.isArray(D.ph.c) && D.ph.c.length ? new Set(D.ph.c.map(r => String(r).split(".")[0])) : null;
