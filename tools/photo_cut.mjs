@@ -1,5 +1,6 @@
 // Cuts the background out of a photo of a box, on this computer only (model file silueta.onnx, a small U2-Net from the rembg releases; no outside service).
-// cutter(modelPath, {ort, sharp}) -> async (picture file) => ({ rgb, ok }): 600 px square on white with the box in the middle; ok = it looks sure
+// cutter(modelPath, {ort, sharp}) -> async (picture file) => ({ rgb, ok, look }): 600 px square on white with the box in the middle;
+// ok = it looks sure; look = { sharp, glare, light } of the box itself, for bestOf()
 export const SIZE = 600;
 const N = 320, MEAN = [.485, .456, .406], STD = [.229, .224, .225];
 
@@ -37,6 +38,19 @@ export function shape(m, w, h) {
   const cutOff = (x0 <= 1) + (y0 <= 1) + (x1 >= w - 1) + (y1 >= h - 1);
   return { al, x0, y0, x1, y1, ok: cutOff <= 1 && n / (w * h) >= .08 && n / hullArea(side) >= .965 }; // sure only by what the model saw by itself
 }
+// the box alone: how sharp its print is, how much of it is burnt by a reflection, its light, and its brightest common level
+function lookOf(a, al, w, h) {
+  const g = new Float32Array(w * h), hist = new Uint32Array(256), edge = new Uint32Array(256); let n = 0, sum = 0, burnt = 0, m = 0;
+  for (let i = 0; i < g.length; i++) { const v = g[i] = a[i * 3] * .299 + a[i * 3 + 1] * .587 + a[i * 3 + 2] * .114; if (al[i] < 1) continue; n++; sum += v; hist[v | 0]++; if (v > 205) burnt++; }
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (al[i - 1] < 1 || al[i + 1] < 1 || al[i - w] < 1 || al[i + w] < 1) continue; m++; edge[Math.min(255, Math.max(Math.abs(g[i + 1] - g[i - 1]), Math.abs(g[i + w] - g[i - w]))) | 0]++; }
+  const high = (t, k) => { let c = 0, v = 255; for (; v > 1; v--) if ((c += t[v]) >= k) break; return v; };
+  return { sharp: high(edge, m * .03), glare: burnt / (n || 1), light: sum / (n || 1), top: high(hist, n * .02) };
+}
+// which of the shots of one box to suggest: compared with each other, so a white box is not taken for a reflection. The front wins when they are close.
+export function bestOf(list) {
+  const s = Math.max(1, ...list.map(x => x.look.sharp)), g = Math.min(...list.map(x => x.look.glare)), p = list.map((x, n) => x.look.sharp / s - 2 * (x.look.glare - g) - (x.look.light < 60 ? .4 : 0) + (x.ok ? .25 : 0) + (n ? 0 : .15));
+  return p.indexOf(Math.max(...p));
+}
 export async function cutter(model, { ort, sharp }) {
   const net = await ort.InferenceSession.create(model, { enableCpuMemArena: false, intraOpNumThreads: 2 });
   return async file => {
@@ -48,10 +62,11 @@ export async function cutter(model, { ort, sharp }) {
     for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { const u = Math.min(N - 1, Math.max(0, (X + .5) * N / w - .5)), v = Math.min(N - 1, Math.max(0, (y + .5) * N / h - .5)), a0 = u | 0, b0 = v | 0, a1 = Math.min(N - 1, a0 + 1), b1 = Math.min(N - 1, b0 + 1), f = u - a0, k = v - b0;
       m[y * w + X] = (g(a0, b0) * (1 - f) + g(a1, b0) * f) * (1 - k) + (g(a0, b1) * (1 - f) + g(a1, b1) * f) * k; }
     const q = shape(m, w, h), whole = async () => sharp(a, { raw: { width: w, height: h, channels: 3 } }).resize(SIZE, SIZE, { fit: 'contain', background: '#fff' }).raw().toBuffer();
-    if (!q) return { rgb: await whole(), ok: false };
-    const o = Buffer.alloc(a.length); for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) o[i * 3 + c] = Math.round(a[i * 3 + c] * q.al[i] + 255 * (1 - q.al[i]));
+    if (!q) return { rgb: await whole(), ok: false, look: { sharp: 0, glare: 1, light: 0 } };
+    const look = lookOf(a, q.al, w, h), gain = Math.min(1.35, Math.max(1, 242 / look.top));   // a dark photo is lit a little, all colours alike
+    const o = Buffer.alloc(a.length); for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) o[i * 3 + c] = Math.round(Math.min(255, a[i * 3 + c] * gain) * q.al[i] + 255 * (1 - q.al[i]));
     const L = Math.max(0, q.x0 - 3), T = Math.max(0, q.y0 - 3), W = Math.min(w, q.x1 + 3) - L, H = Math.min(h, q.y1 + 3) - T, k = SIZE * .9 / Math.max(W, H), W2 = Math.round(W * k), H2 = Math.round(H * k), l = (SIZE - W2) >> 1, t = (SIZE - H2) >> 1;
     const rgb = await sharp(await sharp(o, { raw: { width: w, height: h, channels: 3 } }).extract({ left: L, top: T, width: W, height: H }).png().toBuffer()).resize(W2, H2, { fit: 'fill' }).extend({ left: l, right: SIZE - W2 - l, top: t, bottom: SIZE - H2 - t, background: '#fff' }).removeAlpha().raw().toBuffer();
-    return { rgb, ok: q.ok };
+    return { rgb, ok: q.ok, look };
   };
 }

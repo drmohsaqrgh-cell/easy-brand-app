@@ -13,12 +13,12 @@
     const c = window.caches ? await caches.open('eb-ph').catch(() => null) : null, u = FS + id, hit = c && await c.match(u);
     const r = hit || await fetch(u); if (r.status === 404) return null; if (!r.ok) throw new Error('photo ' + r.status);
     if (c && !hit) c.put(u, r.clone()).catch(() => {});
-    const f = (await r.json()).fields; return {b: Uint8Array.from(atob(f.d.bytesValue), x => x.charCodeAt(0)).buffer, ok: !f.ok || f.ok.booleanValue};
+    const f = (await r.json()).fields; return {b: Uint8Array.from(atob(f.d.bytesValue), x => x.charCodeAt(0)).buffer, f};
   }
   async function hashed(t) { const m = new Uint8Array(await crypto.subtle.sign('HMAC', (await keys)[1], enc.encode(t))); return [...m.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(''); }
   async function unseal(b) { return URL.createObjectURL(new Blob([await crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12)}, (await keys)[0], b.slice(12))], {type: 'image/webp'})); }
-  // the picture without its background that waits for the review («صوّر الأصناف»): {u, ok} or null when the management PC has not made it yet
-  async function cutOf(code, at) { if (!use()) return null; const d = await stored('phc_' + await hashed(`c${code}.${at}`)); return d && {u: await unseal(d.b), ok: d.ok}; }
+  // the picture without its background that waits for the review («صوّر الأصناف»): {u, ok: [sure of the cut, per shot], best: the shot it suggests} or null when the management PC has not made it yet
+  async function cutOf(code, at) { if (!use()) return null; const d = await stored('phc_' + await hashed(`c${code}.${at}`)); return d && {u: await unseal(d.b), ok: [...d.f.ok.stringValue].map(x => x === '1'), best: +d.f.best.integerValue}; }
   const jobs = new Map(), done = new Map();   // ref -> promise of the picture's address / the address itself
   function use() {
     const p = window.EB_PHOTO_DATA ? window.EB_PHOTO_DATA() : null; if (!p || !p.k || !Array.isArray(p.c)) return null;

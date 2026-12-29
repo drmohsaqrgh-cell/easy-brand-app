@@ -1,6 +1,6 @@
 // «صوّر الأصناف» on the management PC (owner, 2026-12-29). Every run it
-//   1. cuts the background out of the new branch photos (photo_cut.mjs, on this PC only) for the review screen;
-//   2. publishes the approved ones, so they show beside the item (photo.js) after the next inventory upload.
+//   1. cuts the background out of the new branch photos (photo_cut.mjs, on this PC only) and suggests the best of the three shots;
+//   2. publishes the one shot the reviewer approved, so it shows beside the item (photo.js) after the next inventory upload.
 // Everything uploaded is AES-GCM encrypted with the key of the item photos (photos.json) into Firestore `dash` (phc_* = cut picture for the
 // review, ph_* = published picture) by the same uploader account as the other data. Nothing is deleted.
 // node phshot.mjs <_نظام folder>                    needs EB_UPLOADER_PW, silueta.onnx, onnxruntime-node and sharp
@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SIZE, cutter } from './photo_cut.mjs';
+import { SIZE, cutter, bestOf } from './photo_cut.mjs';
 const [, , SYS, flag, DIR] = process.argv, TRIAL = flag === '--trial' ? DIR : '';
 const API_KEY = 'AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s', PROJECT = 'easy-brand-pharmacy', UPLOADER = 'uploader@easy-brand-pharmacy.app';
 const DOCS = `${process.env.EB_FS_ROOT || 'https://firestore.googleapis.com'}/v1/projects/${PROJECT}/databases/(default)/documents`;   // EB_FS_ROOT / EB_FS_TOKEN: tests on the emulator
@@ -35,6 +35,10 @@ const original = async code => { const d = await call(`${DOCS}/item_ph_img/${cod
 
 let sharp = null, cutFn = null;   // loaded only when there is a photo to work on
 const lib = async () => sharp ||= (await import('sharp')).default;
+// a branch photo is one picture with the shots under each other (front, right, left); an older one is a single square
+const shots = async raw => { const { width: w, height: h } = await sharp(raw).metadata(), n = Math.max(1, Math.round(h / w)); return n === 1 ? [raw] : Promise.all([...Array(n)].map((_, k) => sharp(raw).extract({ left: 0, top: k * w, width: w, height: Math.min(w, h - k * w) }).png().toBuffer())); };
+const stack = async (list, s) => { const b = []; for (const x of list) b.push(await sharp(x).rotate().resize(s, s, { fit: 'contain', background: '#fff' }).flatten({ background: '#fff' }).removeAlpha().toColourspace('srgb').raw().toBuffer()); return sharp(Buffer.concat(b), { raw: { width: s, height: s * list.length, channels: 3 } }); };
+const cutAll = async raw => { const all = []; for (const x of await shots(raw)) { const c = await cut(x); all.push({ ...c, png: await pic(c.rgb).png().toBuffer() }); } return { list: all.map(x => x.png), ok: all.map(x => x.ok), best: bestOf(all) }; };
 const cut = async raw => { cutFn ||= await cutter(path.join(SYS, 'silueta.onnx'), { ort: (await import('onnxruntime-node')).default, sharp: await lib() }); return cutFn(raw); };
 const pic = rgb => sharp(rgb, { raw: { width: SIZE, height: SIZE, channels: 3 } });
 
@@ -47,8 +51,8 @@ async function main() {
   if (TRIAL) {
     fs.mkdirSync(TRIAL, { recursive: true }); await lib(); let n = 0;
     for (const m of await changed('')) {
-      const raw = await original(m.code), c = await cut(raw), a = await sharp(raw).rotate().resize(SIZE, SIZE, { fit: 'contain', background: '#fff' }).toBuffer();
-      await sharp({ create: { width: SIZE * 2 + 20, height: SIZE, channels: 3, background: '#888' } }).composite([{ input: a, left: 0, top: 0 }, { input: await pic(c.rgb).png().toBuffer(), left: SIZE + 20, top: 0 }]).jpeg({ quality: 90 }).toFile(path.join(TRIAL, `${m.code}${c.ok ? '' : ' (محتاجة مراجعة)'}.jpg`)); n++;
+      const raw = await original(m.code), c = await cutAll(raw), src = await shots(raw), k = src.length;
+      await sharp({ create: { width: SIZE * 2 + 20, height: SIZE * k, channels: 3, background: '#888' } }).composite([{ input: await (await stack(src, SIZE)).png().toBuffer(), left: 0, top: 0 }, { input: await (await stack(c.list, SIZE)).png().toBuffer(), left: SIZE + 20, top: 0 }]).jpeg({ quality: 90 }).toFile(path.join(TRIAL, `${m.code}${k > 1 ? ' الأنسب ' + (c.best + 1) : ''}${c.ok.every(Boolean) ? '' : ' (محتاجة مراجعة)'}.jpg`)); n++;
     }
     return log(n + ' branch photos in the trial folder, nothing sent');
   }
@@ -64,11 +68,12 @@ async function main() {
       let raw = null, c = null; await lib();
       const need = m.status === 'ok' && JSON.stringify(st.pub[m.code]) !== JSON.stringify([m.at, m.note]);
       if (['new', 'ok'].includes(m.status) && (st.cut[m.code] !== m.at || need)) raw = await original(m.code);
-      if (raw && (st.cut[m.code] !== m.at || m.note === 'cut')) c = await cut(raw);
-      if (c && st.cut[m.code] !== m.at) { await put('phc_', `c${m.code}.${m.at}`, await pic(c.rgb).webp({ quality: 82 }).toBuffer(), { ok: { booleanValue: c.ok } }); st.cut[m.code] = m.at; n.cut++; }
+      if (raw && (st.cut[m.code] !== m.at || m.note.startsWith('cut'))) c = await cutAll(raw);
+      if (c && st.cut[m.code] !== m.at) { await put('phc_', `c${m.code}.${m.at}`, await (await stack(c.list, SIZE)).webp({ quality: 82 }).toBuffer(), { ok: { stringValue: c.ok.map(Number).join('') }, best: { integerValue: String(c.best) } }); st.cut[m.code] = m.at; n.cut++; }
       if (need) {
-        const src = m.note === 'cut' ? await pic(c.rgb).png().toBuffer() : raw, J = load('photos.json', null), old = J.c[m.code], v = old ? old[0] + 1 : 1, ref = v === 1 ? m.code : `${m.code}.${v}`;
-        for (const [t, s] of [['s', 160], ['l', SIZE]]) await put('ph_', t + ref, await sharp(src).rotate().resize(s, s, { fit: 'contain', background: '#fff' }).webp({ quality: 80 }).toBuffer());
+        const list = m.note.startsWith('cut') ? c.list : await shots(raw), src = list[+m.note.split('.')[1] || 0] || list[0],   // «cut.2» = the third shot without its background
+           J = load('photos.json', null), old = J.c[m.code], v = old ? old[0] + 1 : 1, ref = v === 1 ? m.code : `${m.code}.${v}`;
+        for (const [t, s] of [['s', 160], ['l', SIZE]]) await put('ph_', t + ref, await (await stack([src], s)).webp({ quality: 80 }).toBuffer());
         J.c[m.code] = [v, crypto.createHash('sha256').update(src).digest('hex').slice(0, 16), 'f']; save('photos.json', J);   // f: in Firestore, not a file in public/ph
         st.pub[m.code] = [m.at, m.note]; n.pub++;
       }
