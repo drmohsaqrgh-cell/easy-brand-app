@@ -4,6 +4,8 @@
 // Firestore: item_ph/{ItemCode} = who, when, status (no picture, so the lists are cheap to read);
 //            item_ph_img/{ItemCode} = the picture itself (Bytes), read only by its reviewer, one by one;
 //            item_ph_cfg/have = the codes that already have a photo from elsewhere (never in the repository, which is public).
+// The management PC (tools/phshot.mjs) cuts the background out of each new photo: dash/phc_<HMAC>, encrypted with the key of the item photos
+// (D.ph.k). The reviewer sees both and approves one: `note` of an approved photo is "cut" or "orig". The PC then publishes it (see photo.js).
 // The picture is drawn again on a canvas before sending, so no location or phone data goes with it.
 import { getSession, logoutAll, logAct } from "./auth.js";
 import { auth, db } from "./common.js";
@@ -33,6 +35,7 @@ const STORE = DEMO ? {
   watch(cb) { const go = () => cb(new Map(Object.entries(dLoad()).map(([k, v]) => [k, v]))); addEventListener("eb_ph", go); addEventListener("storage", go); go(); },
   async send(code, m, blob) { const a = dLoad(), c = a[code]; if (c && c.status !== "redo" && !(c.status === "new" && c.by === S.uid)) throw { code: "permission-denied" }; const now = Date.now(); a[code] = { ...m, by: S.uid, at: now, upd: now, status: "new", img: await toUrl(blob) }; dSave(a); },
   async image(code) { return (dLoad()[code] || {}).img || null; },
+  async cut(code) { return (dLoad()[code] || {}).cut || null; },
   async review(code, status, note) { const a = dLoad(); Object.assign(a[code], { status, note, upd: Date.now() }); dSave(a); },
   async have() { try { return JSON.parse(localStorage.getItem(DK + "_have")); } catch (e) { return null; } },
   async setHave(codes) { localStorage.setItem(DK + "_have", JSON.stringify(codes)); },
@@ -58,6 +61,7 @@ const STORE = DEMO ? {
     await b.commit();
   },
   async image(code) { const d = await getDoc(doc(db, "item_ph_img", code)); return d.exists() ? URL.createObjectURL(new Blob([d.data().img.toUint8Array()], { type: d.data().type })) : null; },
+  cut: (code, at) => EB_PHOTO.cutOf(code, at),
   async review(code, status, note) { const u = auth.currentUser, b = writeBatch(db); b.update(doc(db, "item_ph", code), { status, note, revBy: u.uid, revAt: serverTimestamp(), upd: serverTimestamp() }); await b.commit(); },
   async have() { const d = await getDoc(doc(db, "item_ph_cfg", "have")); return d.exists() ? d.data().codes : null; },
   async setHave(codes) { await setDoc(doc(db, "item_ph_cfg", "have"), { codes, by: auth.currentUser.uid, at: serverTimestamp() }); },
@@ -85,8 +89,10 @@ async function loadItems(keys, uid) {
 }
 
 // ---------- state ----------
-let S = null, D = null, META = new Map(), HAVE = null, LISTED = null, REV = false, SHOOT = false, ERR = "", IX = new Map();
+let D = null; window.EB_PHOTO_DATA = () => D && D.ph;   // for photo.js
+let S = null, META = new Map(), HAVE = null, LISTED = null, REV = false, SHOOT = false, ERR = "", IX = new Map();
 const UI = { tab: "shoot", br: "", cat: MED, q: "", n: 40, rv: "new", rn: 12 };
+const PICK = new Map();  // the picture he chose for a waiting photo: code|at -> cut / orig
 const PIC = new Map();   // pictures already read in this visit: code|upd -> url
 const mine = () => S.scope && S.scope !== "all" ? S.scope : UI.br;
 const catOk = c => !UI.cat || c === UI.cat;
@@ -173,7 +179,7 @@ async function camera(i, bc) {
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return byFile("");
   frame(i, `<div class="cam"><video playsinline muted></video><div class="fr" id="s_fr"></div>
     <div class="hint" style="top:14px"><span class="tag ${bc ? "o" : "w"}">${bc ? "✓ الباركود مطابق للصنف" : "من غير باركود، اتأكد من الحجم والتركيز"}</span></div>
-    <div class="hint" style="bottom:calc(104px + env(safe-area-inset-bottom))">وش العلبة كامل جوه المربع، في إضاءة كويسة<br>ومن غير روشتة أو اسم عميل في الصورة</div>
+    <div class="hint" style="bottom:calc(104px + env(safe-area-inset-bottom))">وش العلبة كامل جوه المربع، على خلفية سادة<br>ومن غير روشتة أو اسم عميل في الصورة</div>
     <button class="shut" type="button" id="s_go" aria-label="التقط الصورة" disabled></button></div>`);
   const v = $("shoot").querySelector("video");
   try {
@@ -222,7 +228,7 @@ function revHtml() {
   const k = { new: by("new"), ok: by("ok"), redo: by("redo") }, todo = need.filter(r => !r.status);
   const seg = [["new", `مستنية الموافقة (${fm(k.new.length)})`], ["ok", "اتوافق عليها"], ["redo", "مطلوب تصويرها تاني"], ["todo", "لسه ما اتصورتش"], ["br", "كل فرع صوّر كام"]];
   let h = "";
-  if (k[UI.rv]) h = k[UI.rv].length ? `<div class="g3">${k[UI.rv].slice(0, UI.rn).map(r => `<div class="card"><div class="pic" data-pic="${esc(r.code)}">جارٍ التحميل…</div><div class="nm">${esc(nameOf(r.code, r))}</div>
+  if (k[UI.rv]) h = k[UI.rv].length ? `<div class="g3">${k[UI.rv].slice(0, UI.rn).map(r => `<div class="card">${r.status === "redo" ? `<div class="pic" data-pic="${esc(r.code)}">جارٍ التحميل…</div>` : `<div class="duo" data-duo="${esc(r.code)}">${[["cut", "من غير خلفية"], ["orig", "الأصلية"]].map(([v, l]) => `<label><input type="radio" name="u_${esc(r.code)}" value="${v}" ${v === (r.status === "ok" ? (r.note === "cut" ? "cut" : "orig") : PICK.get(r.code + "|" + r.at) || "orig") ? "checked" : ""}><div class="pic" ${v === "cut" ? "data-cut" : "data-pic"}="${esc(r.code)}">جارٍ التحميل…</div><span>${l}</span></label>`).join("")}</div>`}<div class="nm">${esc(nameOf(r.code, r))}</div>
       <div class="small"><span class="num">${esc(r.code)}</span> · ${esc(r.br)} · <span class="num">${day(r.at)}</span></div><div>${r.bc ? '<span class="tag o">✓ الباركود مطابق</span>' : '<span class="tag r">من غير باركود، راجع الحجم</span>'}</div>
       ${r.status === "redo" ? `<div class="small">السبب: ${esc(r.note || "—")}</div>` : ""}
       <div class="two">${r.status === "ok" ? "" : `<button class="btn ok" type="button" data-ok="${esc(r.code)}">موافق</button>`}${r.status === "redo" ? "" : `<button class="btn bad" type="button" data-redo="${esc(r.code)}">صوّر تاني</button>`}</div>
@@ -252,8 +258,22 @@ function bindRev() {
     const c = el.dataset.pic, k = c + "|" + META.get(c).at;
     try { if (!PIC.has(k)) PIC.set(k, STORE.image(c)); const u = await PIC.get(k); el.innerHTML = u ? `<img src="${u}" alt="">` : "الصورة مش موجودة"; } catch (e) { PIC.delete(k); el.textContent = "تعذّر تحميل الصورة"; }
   });
+  document.querySelectorAll("[data-cut]").forEach(async el => {
+    const c = el.dataset.cut, m = META.get(c), k = "cut|" + c + "|" + m.at, box = el.closest("[data-duo]"), inp = box.querySelector("[value=cut]"); inp.disabled = true;
+    try {
+      if (!PIC.has(k)) PIC.set(k, STORE.cut(c, m.at)); const u = await PIC.get(k);
+      if (!u) { PIC.delete(k); el.textContent = "لسه بتتجهز على جهاز الإدارة"; return; }
+      el.innerHTML = `<img src="${u.u}" alt="">`; inp.disabled = false;
+      if (!u.ok) { box.insertAdjacentHTML("afterend", '<div class="small"><span class="tag w">!</span> القص مش أكيد، بُص على حدود العلبة</div>'); return; }
+      if (m.status === "new" && !PICK.has(c + "|" + m.at)) inp.checked = true;   // the clean one, unless he chose the other
+    } catch (e) { PIC.delete(k); el.textContent = "تعذّر تحميل الصورة"; }
+  });
+  document.querySelectorAll("[data-duo] input").forEach(i => i.onchange = async () => {
+    const c = i.closest("[data-duo]").dataset.duo, m = META.get(c); PICK.set(c + "|" + m.at, i.value);
+    if (m.status === "ok") { try { await STORE.review(c, "ok", i.value); toast("اتغيرت الصورة المعتمدة ✓"); } catch (e) { toast("ما اتحفظش. حاول تاني."); render(); } }
+  });
   const act = async (b, code, st, note) => { b.disabled = true; try { await STORE.review(code, st, note); toast(st === "ok" ? "اتوافق على الصورة ✓" : "اتطلب تصويرها تاني"); } catch (e) { b.disabled = false; toast("ما اتحفظش. حاول تاني."); } };
-  document.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => act(b, b.dataset.ok, "ok", ""));
+  document.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => { const x = b.closest(".card").querySelector("[data-duo] :checked"); act(b, b.dataset.ok, "ok", x ? x.value : "orig"); });
   document.querySelectorAll("[data-redo]").forEach(b => b.onclick = () => { const w = b.closest(".card").querySelector("[data-why]"); w.hidden = !w.hidden; });
   document.querySelectorAll("[data-w]").forEach(b => b.onclick = () => act(b, b.parentElement.dataset.why, "redo", b.dataset.w));
 }
