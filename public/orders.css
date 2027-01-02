@@ -46,7 +46,12 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:top}td b.big
 .al button,.wn button{border:0;border-radius:8px;background:#fff;color:var(--g);font-weight:700;padding:4px 11px;min-height:36px;font-size:13px;margin-top:3px}
 .al button[aria-pressed=true]{background:var(--ok);color:#fff}
 .q{width:78px;min-height:42px;font-size:17px;text-align:center;font-weight:700;padding:3px}
-.why{width:100%;font-size:13px;min-height:38px;margin-top:6px}.rdy{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rdy .chip{font-size:12.5px;padding:3px 10px;min-height:36px;text-align:start}
+.why{width:100%;font-size:13px;min-height:38px;margin-top:6px}/* the branch's own balance stands out (owner, 2027-01-02) */
+td.stk{background:#dff3e6}.L>thead th.stk{background:#c9e9d4;color:#0c5a3f}.stk .t-ok{background:#fff}
+/* add an item from anywhere in the list: beside «ملفي» and «طلب تطوير» */
+#fab{position:fixed;left:152px;bottom:calc(var(--fh,70px) + 10px);z-index:19;display:flex;gap:6px}
+#fab button{height:38px;border-radius:999px;border:1px solid #ffffff33;background:#0c5a3ff0;color:#fff;font-weight:700;font-size:13px;padding:0 13px;box-shadow:0 6px 18px #0004;white-space:nowrap}
+.rdy{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rdy .chip{font-size:12.5px;padding:3px 10px;min-height:36px;text-align:start}
 .miss{border-color:var(--bad);background:var(--badbg)}
 .up{color:var(--bad);font-weight:700}
 .li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:7px 0}
@@ -75,6 +80,7 @@ dialog label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}di
  .L>tbody>tr>td{border:0;padding:4px 2px;min-width:0}.L>tbody>tr>td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}
  .L .w{grid-column:1/-1}.L .w0::before{display:none}
  .allr{background:#eef3ff;padding:10px 8px!important}
+ .L>tbody>tr>td.stk{border-radius:10px;padding:4px 8px}#fab span{display:none}#fab{left:146px;gap:5px}#fab button{padding:0 10px;font-size:12.5px}
 }
 @media print{header,.foot,.no-pr,#toast{display:none!important}main{padding:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
