@@ -9,13 +9,13 @@ const $ = id => document.getElementById(id), sum = (a, f) => a.reduce((s, x) => 
 let S, K, D, CFG, B = [], me = -1, IT = [], ROAD = new Map(), MINE = [], WAIT = new Map(), ROWS = null, busy = false;
 let P = { from: "", to: "", cov: 60, cats: ["دواء"] }, E = {}, NEW = [];   // E: what the pharmacist changed, by item code { q, y reason, t: { branch: boxes }, ts: already sent, m added by hand }
 const UI = { tab: "new", v: "list", f: "need", q: "", max: PAGE, bad: false, open: null, so: "" };
-// the order of the list (owner, 2027-01-02), same choices as the bulk order. The shelf code ICP puts before some names, «(4-A2) AVALON», is not part of the name.
+// the order of the list (owner, 2027-01-02), same choices as the bulk order.
 const SORTS = { "": "الأقرب إنها تخلص", az: "أبجدي من A إلى Z", za: "أبجدي من Z إلى A", qd: "الكمية: الأعلى للأقل", qa: "الكمية: الأقل للأعلى" };
 try { const s = localStorage.getItem("eb_ord_sort"); if (SORTS[s]) UI.so = s; } catch (e) {}
-const nameKey = r => r.n.replace(/^\s*\(\s*\d+\s*-\s*[a-z]\s*\d+\s*\)\s*/i, "").trim(), COL = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const COL = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 let RANK = new Map();   // kept until the list is arranged again, so a row does not move while its quantity is being typed
 function arrange() {
-  const so = UI.so, L = ROWS.map((r, i) => ({ r, i, n: so ? nameKey(r) : "" })), az = (a, b) => COL.compare(a.n, b.n) || a.i - b.i;
+  const so = UI.so, L = ROWS.map((r, i) => ({ r, i, n: r.n })), az = (a, b) => COL.compare(a.n, b.n) || a.i - b.i;
   if (so === "az") L.sort(az); else if (so === "za") L.sort((a, b) => az(b, a)); else if (so) L.sort((a, b) => (so === "qa" ? a.r.q - b.r.q : b.r.q - a.r.q) || az(a, b));
   RANK = new Map(L.map((x, i) => [x.r, i]));
 }
