@@ -5,6 +5,7 @@
 //   - Concurrent edits to different items in the same branch merge safely via setDoc({merge:true}) / updateDoc(deleteField).
 // Demo mode (?demo=1) keeps branch inventories in this browser only (localStorage eb_demo_ne_stock).
 import { auth, db, fs } from "./common.js";
+import { cleanName } from "./item-name.js";
 import { onSnapshot, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const safeSeg = s => String(s || "").trim().replace(/[^\u0600-\u06FFa-zA-Z0-9_-]/g, "_").slice(0, 40) || "x";
@@ -46,7 +47,7 @@ function unpackSrev(data) {
       kind,
       day: String(v.day),
       code: String(v.code),
-      name: String(v.name || v.code),
+      name: cleanName(v.name || v.code),
       reviewed: rq2(v.reviewed || 0),
       ded: rq2(v.ded || 0),
       far: rq2(v.far || 0),
@@ -127,7 +128,7 @@ function unpackBranchDoc(branch, data) {
       id: k,
       br: branch,
       code: String(v.code),
-      name: String(v.name || v.code),
+      name: cleanName(v.name || v.code),
       bc: String(v.bc || ""),
       cat: String(v.cat || ""),
       exp: String(v.exp), // canonical YYYY-MM

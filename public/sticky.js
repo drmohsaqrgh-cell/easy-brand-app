@@ -29,7 +29,11 @@
   }
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', sync);
-  addEventListener('DOMContentLoaded', sync);
+  addEventListener('DOMContentLoaded', () => {
+    sync();   // and again whenever the bar itself grows or shrinks (tabs or names filled in after loading)
+    const el = document.querySelector('.sbar, body>header, body>.top');
+    if (el && window.ResizeObserver) new ResizeObserver(sync).observe(el);
+  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(sync);
   window.EB_STICKY = { sync, show: () => { sa = 0; document.body.classList.remove('hdr-hide'); } };
 })();
