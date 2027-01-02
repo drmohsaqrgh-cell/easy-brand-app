@@ -13,8 +13,13 @@ const safeSeg = s => String(s || "").trim().replace(/[^\u0600-\u06FFa-zA-Z0-9_-]
 export const neKey = (code, exp) =>
   String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_") + "__" + String(exp || "").trim();
 
-export const srevKey = (day, code) =>
-  String(day || "").trim().replace(/[^0-9-]/g, "") + "__" + String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+export const srevKey = (day, code, ph) =>
+  String(day || "").trim().replace(/[^0-9-]/g, "")
+  + "__" + String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_")
+  + (ph ? "__p_" + safeSeg(ph) : "");
+
+export const phmKey = (ym, ph) =>
+  String(ym || "").trim().replace(/[^0-9-]/g, "") + "__" + safeSeg(ph);
 
 export const trOutKey = (vNo, code) =>
   "tro__" + safeSeg(vNo) + "__" + String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -57,6 +62,7 @@ function unpackSrev(data) {
       reviewed: rq2(v.reviewed || 0),
       ded: rq2(v.ded || 0),
       far: rq2(v.far || 0),
+      ph: String(v.ph || ""),
       byName: String(v.byName || ""),
       at: toMs(v.at),
     };
@@ -169,6 +175,47 @@ function addHistOutcome(prev, info, field, qty, batches) {
   };
   if (field && Number(qty) > 0) out[field] = rq2((out[field] || 0) + rq2(qty));
   return out;
+}
+
+function unpackPhm(data) {
+  const raw = (data && data.phm && typeof data.phm === "object") ? data.phm : {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!v || typeof v !== "object" || !v.ym || !v.ph) continue;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v.ym))) continue;
+    out[k] = {
+      id: k,
+      ym: String(v.ym),
+      ph: String(v.ph),
+      nearQty: rq2(v.nearQty || 0),
+      nearVal: rq2(v.nearVal || 0),
+      nearCnt: Math.max(0, Math.round(Number(v.nearCnt || 0))),
+      farQty: rq2(v.farQty || 0),
+      farCnt: Math.max(0, Math.round(Number(v.farCnt || 0))),
+      upd: toMs(v.upd) || 0,
+    };
+  }
+  return out;
+}
+
+function clonePhmRec(rec) {
+  return rec ? { ...rec } : null;
+}
+
+function addPhmRecord(prev, ym, ph, dedQty, farQty, unitPrice) {
+  const dq = rq2(Math.max(0, Number(dedQty) || 0));
+  const fq = rq2(Math.max(0, Number(farQty) || 0));
+  const up = Math.max(0, Number(unitPrice) || 0);
+  return {
+    ym: String(ym).slice(0, 7),
+    ph: String(ph).trim().slice(0, 80),
+    nearQty: rq2(((prev && prev.nearQty) || 0) + dq),
+    nearVal: rq2(((prev && prev.nearVal) || 0) + rq2(dq * up)),
+    nearCnt: Math.max(0, Math.round(Number((prev && prev.nearCnt) || 0))) + (dq > 0 ? 1 : 0),
+    farQty: rq2(((prev && prev.farQty) || 0) + fq),
+    farCnt: Math.max(0, Math.round(Number((prev && prev.farCnt) || 0))) + (fq > 0 ? 1 : 0),
+    upd: Date.now(),
+  };
 }
 
 function pruneCutoffDay(baseDay, daysBack = 14) {
@@ -317,14 +364,45 @@ function dSeed() {
       firstAt: now - 55 * 86400000, lastAt: now - 30 * 86400000, lastExp: pastYm2,
     };
   }
+  seedDemoPhm(map, now);
   try { localStorage.setItem(DK, JSON.stringify(map)); } catch (e) {}
   return map;
+}
+
+function seedDemoPhm(map, now) {
+  const curYm = ymOff(0), pastYm1 = ymOff(-1);
+  const seedPhm = [
+    ["الزاهر", curYm, "صيدلي 1-1 (تجريبي)", 14, 980, 9, 1, 1],
+    ["الزاهر", curYm, "صيدلي 1-2 (تجريبي)", 8, 540, 6, 2, 2],
+    ["الزاهر", curYm, "صيدلي 1-3 (تجريبي)", 3, 195, 2, 4, 3],
+    ["الزاهر", pastYm1, "صيدلي 1-1 (تجريبي)", 11, 740, 8, 1, 1],
+    ["الزاهر", pastYm1, "صيدلي 1-2 (تجريبي)", 9, 610, 6, 1, 1],
+    ["جعرانة", curYm, "صيدلي 2-1 (تجريبي)", 10, 670, 7, 1, 1],
+    ["جعرانة", curYm, "صيدلي 2-2 (تجريبي)", 4, 290, 3, 3, 2],
+    ["الشرايع", curYm, "صيدلي 3-1 (تجريبي)", 12, 860, 8, 0, 0],
+    ["الشرايع", curYm, "صيدلي 3-2 (تجريبي)", 5, 320, 4, 2, 2],
+    ["العمرة", curYm, "صيدلي 4-1 (تجريبي)", 7, 450, 5, 1, 1],
+    ["بطحاء", curYm, "صيدلي 5-1 (تجريبي)", 9, 590, 6, 1, 1],
+  ];
+  for (const [br, ym, ph, nearQty, nearVal, nearCnt, farQty, farCnt] of seedPhm) {
+    if (!map[br]) map[br] = { items: {}, srev: {}, hist: {}, phm: {}, upd: now };
+    if (!map[br].phm) map[br].phm = {};
+    map[br].phm[phmKey(ym, ph)] = { ym, ph, nearQty, nearVal, nearCnt, farQty, farCnt, upd: now - 3600000 };
+  }
 }
 
 function dLoad() {
   try {
     const raw = localStorage.getItem(DK);
-    if (raw) return JSON.parse(raw) || {};
+    if (raw) {
+      const m = JSON.parse(raw) || {};
+      const hasPhm = Object.values(m).some(d => d && d.phm && Object.keys(d.phm).length);
+      if (!hasPhm && Object.keys(m).length) {
+        seedDemoPhm(m, Date.now());
+        try { localStorage.setItem(DK, JSON.stringify(m)); } catch (e) {}
+      }
+      return m;
+    }
   } catch (e) {}
   return dSeed();
 }
@@ -336,20 +414,22 @@ function dSave(m) {
 const DEMO = {
   neKey,
   srevKey,
+  phmKey,
   trOutKey,
   trInKey,
   trInChkKey,
   histCodeKey,
   watch(scope, cb) {
     const go = () => {
-      const m = dLoad(), out = [], srev = {}, hist = {};
+      const m = dLoad(), out = [], srev = {}, hist = {}, phm = {};
       for (const [br, doc] of Object.entries(m)) {
         if (scope !== "all" && br !== scope) continue;
         out.push(...unpackBranchDoc(br, doc));
         srev[br] = unpackSrev(doc);
         hist[br] = unpackHist(doc);
+        phm[br] = unpackPhm(doc);
       }
-      cb(out, srev, hist);
+      cb(out, srev, hist, phm);
     };
     addEventListener("eb_ne_stock", go);
     addEventListener("storage", go);
@@ -389,13 +469,15 @@ const DEMO = {
       dSave(m);
     }
   },
-  async reviewSale(br, { day, code, name, sold, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
+  async reviewSale(br, { day, code, name, sold, dedQty = 0, farQty = 0, batchId = "", byName = "", ph = "", unitPrice = 0 }) {
     const m = dLoad();
-    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, upd: Date.now() };
+    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, phm: {}, upd: Date.now() };
     if (!m[br].items) m[br].items = {};
     if (!m[br].srev) m[br].srev = {};
     if (!m[br].hist) m[br].hist = {};
-    const sk = srevKey(day, code);
+    if (!m[br].phm) m[br].phm = {};
+    const phClean = String(ph || "").trim().slice(0, 80);
+    const sk = srevKey(day, code, phClean);
     const prevSrev = m[br].srev[sk] ? { ...m[br].srev[sk] } : null;
     const { changed, prevItems, actualDed, dedBatches } = dedQty > 0
       ? computeFefoDeduction(m[br].items, code, dedQty, batchId)
@@ -411,12 +493,20 @@ const DEMO = {
       const samplePrev = Object.values(prevItems)[0] || { code, name };
       m[br].hist[hk] = addHistOutcome(m[br].hist[hk], { code, name: name || samplePrev.name, bc: samplePrev.bc || "", cat: samplePrev.cat || "" }, "sold", actualDed, dedBatches);
     }
+    let prevPhm = null;
+    const ym = String(day || "").slice(0, 7);
+    if (phClean && /^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && (actualDed > 0 || rq2(farQty) > 0)) {
+      const pk = phmKey(ym, phClean);
+      prevPhm = { key: pk, val: clonePhmRec(m[br].phm[pk]) };
+      m[br].phm[pk] = addPhmRecord(m[br].phm[pk], ym, phClean, actualDed, farQty, unitPrice);
+    }
     const baseRev = prevSrev ? rq2(prevSrev.reviewed || 0) : 0;
     const nextReviewed = rq2(Math.max(baseRev + actualDed + rq2(farQty), rq2(sold)));
     m[br].srev[sk] = {
       day: String(day).slice(0, 10),
       code: String(code).slice(0, 40),
       name: String(name || code).slice(0, 200),
+      ph: phClean,
       reviewed: nextReviewed,
       ded: rq2((prevSrev ? prevSrev.ded || 0 : 0) + actualDed),
       far: rq2((prevSrev ? prevSrev.far || 0 : 0) + rq2(farQty)),
@@ -431,7 +521,7 @@ const DEMO = {
     }
     m[br].upd = Date.now();
     dSave(m);
-    return { sk, prevItems, prevSrev, prevHist, actualDed };
+    return { sk, prevItems, prevSrev, prevHist, prevPhm, actualDed };
   },
   async reviewTransferOut(br, { no, day, to, toBr = false, code, name, bc = "", cat = "", qty, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
     const m = dLoad();
@@ -564,6 +654,11 @@ const DEMO = {
       if (snap.prevHist.val === null) delete m[br].hist[snap.prevHist.key];
       else m[br].hist[snap.prevHist.key] = snap.prevHist.val;
     }
+    if (snap.prevPhm && snap.prevPhm.key) {
+      if (!m[br].phm) m[br].phm = {};
+      if (snap.prevPhm.val === null) delete m[br].phm[snap.prevPhm.key];
+      else m[br].phm[snap.prevPhm.key] = snap.prevPhm.val;
+    }
     m[br].upd = Date.now();
     dSave(m);
   },
@@ -573,6 +668,7 @@ const DEMO = {
 const LIVE = {
   neKey,
   srevKey,
+  phmKey,
   trOutKey,
   trInKey,
   trInChkKey,
@@ -580,14 +676,15 @@ const LIVE = {
   watch(scope, cb, onErr) {
     if (scope === "all") {
       return onSnapshot(fs.collection(db, "ne_stock"), snap => {
-        const out = [], srev = {}, hist = {};
+        const out = [], srev = {}, hist = {}, phm = {};
         snap.forEach(d => {
           const data = d.data();
           out.push(...unpackBranchDoc(d.id, data));
           srev[d.id] = unpackSrev(data);
           hist[d.id] = unpackHist(data);
+          phm[d.id] = unpackPhm(data);
         });
-        cb(out, srev, hist);
+        cb(out, srev, hist, phm);
       }, e => onErr && onErr(e));
     }
     return onSnapshot(fs.doc(db, "ne_stock", scope), snap => {
@@ -595,7 +692,8 @@ const LIVE = {
       cb(
         data ? unpackBranchDoc(snap.id, data) : [],
         data ? { [snap.id]: unpackSrev(data) } : {},
-        data ? { [snap.id]: unpackHist(data) } : {}
+        data ? { [snap.id]: unpackHist(data) } : {},
+        data ? { [snap.id]: unpackPhm(data) } : {}
       );
     }, e => onErr && onErr(e));
   },
@@ -651,7 +749,7 @@ const LIVE = {
     }
     await fs.updateDoc(ref, patch);
   },
-  async reviewSale(br, { day, code, name, sold, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
+  async reviewSale(br, { day, code, name, sold, dedQty = 0, farQty = 0, batchId = "", byName = "", ph = "", unitPrice = 0 }) {
     const u = auth.currentUser;
     if (!u) throw new Error("no user");
     const ref = fs.doc(db, "ne_stock", br);
@@ -660,7 +758,9 @@ const LIVE = {
     const itemsMap = (data && data.items && typeof data.items === "object") ? data.items : {};
     const srevMap = (data && data.srev && typeof data.srev === "object") ? data.srev : {};
     const histMap = (data && data.hist && typeof data.hist === "object") ? data.hist : {};
-    const sk = srevKey(day, code);
+    const phmMap = (data && data.phm && typeof data.phm === "object") ? data.phm : {};
+    const phClean = String(ph || "").trim().slice(0, 80);
+    const sk = srevKey(day, code, phClean);
     const prevSrev = srevMap[sk] ? { ...srevMap[sk] } : null;
     const { changed, prevItems, actualDed, dedBatches } = dedQty > 0
       ? computeFefoDeduction(itemsMap, code, dedQty, batchId)
@@ -671,6 +771,7 @@ const LIVE = {
       day: String(day).slice(0, 10),
       code: String(code).slice(0, 40),
       name: String(name || code).slice(0, 200),
+      ph: phClean,
       reviewed: nextReviewed,
       ded: rq2((prevSrev ? prevSrev.ded || 0 : 0) + actualDed),
       far: rq2((prevSrev ? prevSrev.far || 0 : 0) + rq2(farQty)),
@@ -689,6 +790,14 @@ const LIVE = {
       nextHistVal = addHistOutcome(histMap[nextHistKey], { code, name: name || samplePrev.name, bc: samplePrev.bc || "", cat: samplePrev.cat || "" }, "sold", actualDed, dedBatches);
       patch[`hist.${nextHistKey}`] = nextHistVal;
     }
+    let prevPhm = null, nextPhmKey = "", nextPhmVal = null;
+    const ym = String(day || "").slice(0, 7);
+    if (phClean && /^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && (actualDed > 0 || rq2(farQty) > 0)) {
+      nextPhmKey = phmKey(ym, phClean);
+      prevPhm = { key: nextPhmKey, val: clonePhmRec(phmMap[nextPhmKey]) };
+      nextPhmVal = addPhmRecord(phmMap[nextPhmKey], ym, phClean, actualDed, farQty, unitPrice);
+      patch[`phm.${nextPhmKey}`] = nextPhmVal;
+    }
     const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(srevMap)) {
       if (k === sk || !v || !v.day) continue;
@@ -699,9 +808,10 @@ const LIVE = {
       await fs.updateDoc(ref, patch);
     } else {
       const initHist = nextHistKey && nextHistVal ? { [nextHistKey]: nextHistVal } : {};
-      await fs.setDoc(ref, { items: {}, srev: { [sk]: nextEntry }, hist: initHist, upd: fs.serverTimestamp() }, { merge: true });
+      const initPhm = nextPhmKey && nextPhmVal ? { [nextPhmKey]: nextPhmVal } : {};
+      await fs.setDoc(ref, { items: {}, srev: { [sk]: nextEntry }, hist: initHist, phm: initPhm, upd: fs.serverTimestamp() }, { merge: true });
     }
-    return { sk, prevItems, prevSrev, prevHist, actualDed };
+    return { sk, prevItems, prevSrev, prevHist, prevPhm, actualDed };
   },
   async reviewTransferOut(br, { no, day, to, toBr = false, code, name, bc = "", cat = "", qty, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
     const u = auth.currentUser;
@@ -846,6 +956,9 @@ const LIVE = {
     patch[`srev.${snap.sk}`] = snap.prevSrev ? snap.prevSrev : deleteField();
     if (snap.prevHist && snap.prevHist.key) {
       patch[`hist.${snap.prevHist.key}`] = snap.prevHist.val === null ? deleteField() : snap.prevHist.val;
+    }
+    if (snap.prevPhm && snap.prevPhm.key) {
+      patch[`phm.${snap.prevPhm.key}`] = snap.prevPhm.val === null ? deleteField() : snap.prevPhm.val;
     }
     await fs.updateDoc(ref, patch);
   },
