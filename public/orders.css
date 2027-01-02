@@ -46,6 +46,8 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:top}td b.big
 .al button,.wn button{border:0;border-radius:8px;background:#fff;color:var(--g);font-weight:700;padding:4px 11px;min-height:36px;font-size:13px;margin-top:3px}
 .al button[aria-pressed=true]{background:var(--ok);color:#fff}
 .q{width:78px;min-height:42px;font-size:17px;text-align:center;font-weight:700;padding:3px}
+.del{border:0;background:none;color:#9aa9ae;width:40px;height:42px;padding:10px;vertical-align:middle;border-radius:10px}.del svg{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.del:hover,.del:focus-visible{color:#9b2c1e;background:var(--badbg)}
+tr.gone>td:not([data-l="هتطلب كام"]){opacity:.5}#toast button{border:0;background:none;color:#8fe3c0;font-weight:700;padding:8px;margin:-8px 4px -8px 0;min-height:40px}
 .why{width:100%;font-size:13px;min-height:38px;margin-top:6px}/* the branch's own balance stands out (owner, 2027-01-02) */
 td.stk{background:#dff3e6}.L>thead th.stk{background:#c9e9d4;color:#0c5a3f}.stk .t-ok{background:#fff}
 /* add an item from anywhere in the list: two small circles above «طلب تطوير», clear of the data; a press opens the circle to show its name */

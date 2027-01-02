@@ -37,7 +37,7 @@ function build() {
     if (!r.need && !r.s && r.st <= 0 && !e) continue;
     if (e) {
       if (e.q != null) r.q = e.q; r.why = e.y || ""; r.man = !!e.m;
-      for (const [b, q] of Object.entries(e.t || {})) { const j = B.indexOf(b), m = Math.min(q, r.of[j] || 0); if (m > 0) r.t[j] = m; }
+      if (e.d) { r.rm = true; r.q = 0; } else for (const [b, q] of Object.entries(e.t || {})) { const j = B.indexOf(b), m = Math.min(q, r.of[j] || 0); if (m > 0) r.t[j] = m; }
       for (const [b, q] of Object.entries(e.ts || {})) { const j = B.indexOf(b); if (j >= 0) r.ts[j] = q; }
     }
     rows.push(r);
@@ -47,14 +47,18 @@ function build() {
   ROWS = [...NEW.map(newRow), ...rows]; arrange(); UI.max = PAGE; save();
 }
 const newRow = x => ({ w: 1, c: "", src: x, n: x.n, x: x.x, k: x.k, q: x.q, why: x.y || "", need: 0, of: {}, t: {}, ts: {}, g: [] });
-const inOrder = r => r.w || r.man || r.need > 0 || r.q > 0 || asked(r) > 0;
+const inOrder = r => !r.rm && (r.w || r.man || r.need > 0 || r.q > 0 || asked(r) > 0);
+// an item the pharmacist took out (owner, 2027-01-02): hidden from the list, can be put back, and the management still sees that he took it out
+const gone = r => !!r.rm && (r.need > 0 || asked(r) > 0);
 const F = {
-  need: ["المحتاج طلب", inOrder], tr: ["ممكن يتجاب بتحويل", r => offered(r) > 0], up: ["زوّدته أو ضفته", r => r.w || r.man || r.q > r.need],
-  bad: ["ناقصه سبب", needWhy], all: ["كل أصناف الفئة", () => true],
+  need: ["المحتاج طلب", inOrder], tr: ["ممكن يتجاب بتحويل", r => !r.rm && offered(r) > 0], up: ["زوّدته أو ضفته", r => !r.rm && (r.w || r.man || r.q > r.need)],
+  bad: ["ناقصه سبب", needWhy], all: ["كل أصناف الفئة", () => true], rm: ["شلتها", r => !!r.rm],
 };
 const shown = () => { const q = nrm(UI.q).split(" ").filter(Boolean); return sorted(ROWS.filter(r => F[q.length ? "all" : UI.f][1](r) && q.every(w => nrm(r.n + " " + r.c).includes(w)))); };
 
 // ---------- drawing ----------
+const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></svg>';
+const delH = (r, k) => inOrder(r) ? `<button type="button" class="del" data-a="del" data-k="${k}" title="شيله من الطلبية" aria-label="شيل ${esc(r.n)} من الطلبية">${ICON}</button>` : "";
 const badge = r => r.w ? "" : r.q > r.need ? ` <span class="tag t-bad">زيادة ${fm(r.q - r.need)}</span>` : r.q < target(r) ? ' <span class="tag t-inf">أقل من المعدل</span>' : "";
 // ready answers for the reason (owner, 2027-01-02): one press fills the box, and the pharmacist can still write his own
 const WHYS = { up: ["الطلب عليه زاد", "زبون ثابت بياخده", "كان خلصان فترة", "موسمه داخل"], w: ["بيتسأل عليه كتير", "زبون ثابت محتاجه", "دكتور قريب بيكتبه", "بديل لصنف ناقص"] };
@@ -67,10 +71,10 @@ const trH = (r, k) => Object.entries(r.of).map(([j, q]) => { const g = r.g[j]; r
   + Object.entries(r.ts).filter(([j]) => !r.of[j]).map(([j, q]) => `<div class="al">✓ طلب تحويل ${fm(q)} من فرع ${esc(B[j])} اتبعت قبل كده</div>`).join("")
   + (asked(r) && r.q > target(r) ? `<div class="wn">بعد التحويل محتاج <b class="n">${fm(target(r))}</b> بس، وانت كاتب <b class="n">${fm(r.q)}</b><br><button type="button" data-a="cut" data-k="${k}">خليها ${fm(target(r))}</button></div>` : "");
 function rowH(r) {
-  const k = ROWS.indexOf(r), inp = `<input class="q" type="number" inputmode="numeric" min="0" max="99999" value="${r.q}" data-q="${k}" aria-label="الكمية المطلوبة من ${esc(r.n)}"><span data-ask="${k}">${askH(r, k)}</span>`;
-  if (r.w) return `<tr data-r="${k}"><td class="w w0"><span class="nm">${esc(r.n)}</span>${r.x ? ` <span class="small">${esc(r.x)}</span>` : ""}<div><span class="tag t-warn">صنف جديد غير مكوّد</span> <span class="small mute">${esc(r.k)}</span></div></td><td class="w w0" colspan="3"><button type="button" class="btn s" data-a="del" data-k="${k}">شيله من الطلبية</button></td><td class="w" data-l="هتطلب كام">${inp}</td><td class="w w0"></td></tr>`;
-  const st = Math.max(0, r.st), cv = r.rate ? Math.floor((st + r.road) / r.rate) : null, w = WAIT.get(r.c), t = trH(r, k);
-  return `<tr data-r="${k}"><td class="w w0">${phWrap(r.c, r.n, `<span class="nm">${esc(r.n)}</span><div class="small mute">${esc(r.c)} · ${esc(r.k)}</div>${r.man ? `<span class="tag t-inf">ضفته بنفسك</span> <button type="button" class="chip small" data-a="del" data-k="${k}">شيله</button> ` : ""}${w ? `<span class="tag t-warn">طالبه يوم ${esc(w.on)}: ${fm(w.q)}</span> ` : ""}${r.out ? `<span class="tag t-warn">كان خلصان ${r.out} يوم في الفترة</span>` : ""}`)}</td>
+  const k = ROWS.indexOf(r), inp = r.rm ? `<button type="button" class="chip" data-a="undel" data-k="${k}">↩ رجّعه</button>` : `<input class="q" type="number" inputmode="numeric" min="0" max="99999" value="${r.q}" data-q="${k}" aria-label="الكمية المطلوبة من ${esc(r.n)}">${delH(r, k)}<span data-ask="${k}">${askH(r, k)}</span>`;
+  if (r.w) return `<tr data-r="${k}"><td class="w w0"><span class="nm">${esc(r.n)}</span>${r.x ? ` <span class="small">${esc(r.x)}</span>` : ""}<div><span class="tag t-warn">صنف جديد غير مكوّد</span> <span class="small mute">${esc(r.k)}</span></div></td><td class="w w0" colspan="3"></td><td class="w" data-l="هتطلب كام">${inp}</td><td class="w w0"></td></tr>`;
+  const st = Math.max(0, r.st), cv = r.rate ? Math.floor((st + r.road) / r.rate) : null, w = WAIT.get(r.c), t = r.rm ? "" : trH(r, k);
+  return `<tr data-r="${k}"${r.rm ? ' class="gone"' : ""}><td class="w w0">${phWrap(r.c, r.n, `<span class="nm">${esc(r.n)}</span><div class="small mute">${esc(r.c)} · ${esc(r.k)}</div>${r.man ? `<span class="tag t-inf">ضفته بنفسك</span> ` : ""}${w ? `<span class="tag t-warn">طالبه يوم ${esc(w.on)}: ${fm(w.q)}</span> ` : ""}${r.out ? `<span class="tag t-warn">كان خلصان ${r.out} يوم في الفترة</span>` : ""}`)}</td>
 <td data-l="بيعك في الفترة"><b class="big n">${fm(r.s)}</b><div class="small mute">${fm(r.rate * 30)} في الشهر</div></td>
 <td class="stk" data-l="رصيدك"><b class="big n">${fm(r.st)}</b>${r.road ? `<div class="small mute">+${fm(r.road)} في الطريق</div>` : ""}<div>${!st && !r.road ? '<span class="tag t-bad">خلصان</span>' : cv != null ? `<span class="tag ${cv < 7 ? "t-bad" : cv < P.cov ? "t-warn" : "t-ok"}">يكفي ${fm(cv)} يوم</span>` : ""}</div></td>
 <td data-l="المعدل مطلّع"><b class="big n">${fm(r.need)}</b></td><td class="w" data-l="هتطلب كام">${inp}</td><td class="w ${t ? "" : "w0"}" data-l="تنبيه تحويل" data-tr="${k}">${t}</td></tr>`;
@@ -86,7 +90,7 @@ function formH() {
 const kpH = () => { const L = ROWS.filter(inOrder); return `<div class="k"><b class="n">${fm(L.filter(r => r.q > 0).length)}</b><span>صنف في الطلبية</span></div><div class="k"><b class="n">${fm(sum(L, r => r.need))}</b><span>علبة حسب المعدل</span></div><div class="k"><b class="n">${fm(sum(L, r => r.q))}</b><span>علبة هتطلبها</span></div><div class="k"><b class="n" style="color:var(--ok)">${fm(L.filter(r => offered(r)).length)}</b><span>صنف ممكن يتجاب بتحويل</span></div>`; };
 const tableH = () => { const L = shown(); return `${L.length ? `<table class="L"><thead><tr><th style="width:24%">الصنف</th><th>بيعك في الفترة</th><th class="stk">رصيدك</th><th>المعدل مطلّع</th><th style="width:22%">هتطلب كام</th><th style="width:27%">تنبيه تحويل</th></tr></thead><tbody>${L.slice(0, UI.max).map(rowH).join("")}</tbody></table>` : `<p class="empty mute">مفيش أصناف بالاختيار ده.</p>`}${L.length > UI.max ? `<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn s" data-a="more">اعرض كمان (باقي ${fm(L.length - UI.max)})</button></div>` : ""}`; };
 const listH = () => `<div class="kp" id="kp">${kpH()}</div><div class="card"><div class="bar"><div class="row"><h2>الأصناف</h2><label class="row small" style="flex-wrap:nowrap">رتّب حسب <select id="so">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}" ${k === UI.so ? "selected" : ""}>${t}</option>`).join("")}</select></label></div><div class="row"><button type="button" class="btn s" data-a="add">+ إضافة صنف</button><button type="button" class="btn s" data-a="new">+ إضافة صنف جديد غير مكوّد</button><button type="button" class="btn s" data-a="wipe">امسح وابدأ من جديد</button></div></div>
-<div class="bar"><div class="row">${Object.entries(F).filter(([k]) => k !== "bad" || UI.bad).map(([k, [t]]) => chip("flt", k, UI.f === k, t)).join("")}</div><input id="sq" type="search" value="${esc(UI.q)}" placeholder="ابحث بالاسم أو الكود" aria-label="ابحث في الأصناف"></div><div id="tb">${tableH()}</div></div>`;
+<div class="bar"><div class="row">${Object.entries(F).filter(([k]) => k === "bad" ? UI.bad : k !== "rm" || ROWS.some(r => r.rm)).map(([k, [t]]) => chip("flt", k, UI.f === k, k === "rm" ? `${t} (${ROWS.filter(r => r.rm).length})` : t)).join("")}</div><input id="sq" type="search" value="${esc(UI.q)}" placeholder="ابحث بالاسم أو الكود" aria-label="ابحث في الأصناف"></div><div id="tb">${tableH()}</div></div>`;
 function foot() {
   const on = UI.tab === "new" && UI.v === "list" && ROWS; $("foot").hidden = $("fab").hidden = !on; document.body.classList.toggle("has-foot", !!on); if (!on) return;
   const L = ROWS.filter(inOrder), bad = L.filter(needWhy).length, tr = sum(L, r => Object.keys(r.t).length);
@@ -94,8 +98,8 @@ function foot() {
 }
 const liH = (r, d) => `<div class="li"><div style="flex:1;min-width:0">${phWrap(r.c, r.n, `<span class="nm">${esc(r.n)}</span>${d ? `<div class="small mute">${d}</div>` : ""}`)}</div><b class="n">${fm(r.q)}</b></div>`;
 function reviewH() {
-  const L = sorted(ROWS.filter(r => r.q > 0)), up = L.filter(r => r.w || r.q > r.need), T = ROWS.flatMap(r => Object.entries(r.t).map(([j, q]) => ({ ...r, q, j }))), low = ROWS.filter(r => !r.w && r.q < target(r)).length, same = ROWS.filter(r => asked(r) && r.q > target(r)).length;
-  return `<div class="card"><h2>طلبية فرع ${esc(B[me])}</h2><p style="margin:4px 0">${fm(L.length)} صنف، ${fm(sum(L, r => r.q))} علبة. المعدل من ${P.from} إلى ${P.to}، وتغطية ${P.cov} يوم.</p>${low ? `<div class="small mute">${low} صنف كميته أقل من المعدل.</div>` : ""}${same ? `<div class="wn">${same} صنف طلبت له تحويل ولسه كميته زي ما هي. الإدارة هتشوف ده.</div>` : ""}</div>
+  const L = sorted(ROWS.filter(r => r.q > 0)), up = L.filter(r => r.w || r.q > r.need), T = ROWS.flatMap(r => Object.entries(r.t).map(([j, q]) => ({ ...r, q, j }))), low = ROWS.filter(r => !r.w && !r.rm && r.q < target(r)).length, out = ROWS.filter(gone).length, same = ROWS.filter(r => asked(r) && r.q > target(r)).length;
+  return `<div class="card"><h2>طلبية فرع ${esc(B[me])}</h2><p style="margin:4px 0">${fm(L.length)} صنف، ${fm(sum(L, r => r.q))} علبة. المعدل من ${P.from} إلى ${P.to}، وتغطية ${P.cov} يوم.</p>${low ? `<div class="small mute">${low} صنف كميته أقل من المعدل.</div>` : ""}${out ? `<div class="small mute">${out} صنف شلته من الطلبية. الإدارة هتشوف إنك شلته.</div>` : ""}${same ? `<div class="wn">${same} صنف طلبت له تحويل ولسه كميته زي ما هي. الإدارة هتشوف ده.</div>` : ""}</div>
 <div class="two"><div class="card"><h2>الزيادات والأصناف الجديدة (${up.length})</h2>${up.map(r => liH(r, `${r.w ? "صنف جديد" : `المعدل ${fm(r.need)}، زيادة ${fm(r.q - r.need)}`}. السبب: ${esc(r.why)}`)).join("") || '<p class="mute">الكل على المعدل.</p>'}</div>
 <div class="card"><h2>طلبات تحويل هتتبعت للفروع (${T.length})</h2>${T.map(r => liH(r, "من فرع " + esc(B[r.j]))).join("") || '<p class="mute">ما طلبتش تحويل.</p>'}</div></div>
 <details class="card"><summary><b>كل أصناف الطلبية (${fm(L.length)})</b></summary>${L.map(r => liH(r)).join("")}</details>
@@ -144,16 +148,25 @@ function addItem(c) {
   const go = () => { $("pw").hidden = int($("pq").value) <= pick.need; }; $("pq").oninput = go; go(); $("pq").focus(); $("pq").select();
 }
 function picked() {
-  const q = int($("pq").value), y = $("ny").value.trim(), c = pick.c, n = pick.n, old = ROWS.some(r => r.c === c && !r.w && inOrder(r)); if (!q) return $("pq").focus(); if (q > pick.need && !y) return $("ny").focus();
-  $("dlg").close(); around(() => { const e = E[c] ||= {}; if (!old) e.m = 1; e.q = q; e.y = q > pick.need ? y : ""; });
+  const q = int($("pq").value), y = $("ny").value.trim(), c = pick.c, n = pick.n, old = ROWS.some(r => r.c === c && !r.w && inOrder(r)), back = ROWS.some(r => r.c === c && r.rm); if (!q) return $("pq").focus(); if (q > pick.need && !y) return $("ny").focus();
+  $("dlg").close(); around(() => { const e = E[c] ||= {}; if (!old && !back) e.m = 1; delete e.d; e.q = q; e.y = q > pick.need ? y : ""; });
   toast(`${old ? "اتعدلت كمية" : "اتضاف"} ${n}: ${fm(q)} علبة.`);
+}
+
+// the small bin beside the quantity. What he added himself goes for good, a suggested item is only marked: both come back with «رجّعه»
+let undo = null;
+function takeOut(r) {
+  const c = r.c, was = r.w ? null : E[c] && JSON.parse(JSON.stringify(E[c])), at = NEW.indexOf(r.src);
+  undo = r.w ? () => NEW.splice(at, 0, r.src) : () => { if (was) E[c] = was; else delete E[c]; };
+  around(() => { if (r.w) NEW.splice(at, 1); else if (r.man && !(r.need > 0 && P.cats.includes(r.k))) delete E[c]; else { const e = ed(r); e.d = 1; delete e.m; } });
+  toast("اتشال من الطلبية."); $("toast").insertAdjacentHTML("beforeend", ' <button type="button" data-a="undo">↩ رجّعه</button>');
 }
 
 async function send() {
   const T = ROWS.flatMap(r => Object.entries(r.t).map(([j, q]) => ({ to: B[j], code: r.c, name: r.n, qty: q })));
   if (T.length > MAX_TR) return toast(`طلبات التحويل كتير (${T.length}). أقصى عدد ${MAX_TR} في الطلبية الواحدة.`);
   busy = true; render();
-  try { await sendOrder({ br: B[me], cov: P.cov, from: P.from, to: P.to, cats: P.cats, lines: ROWS.filter(inOrder).map(r => pack(r, B)), byName: String(S.name || "").slice(0, 80) }, T); }
+  try { await sendOrder({ br: B[me], cov: P.cov, from: P.from, to: P.to, cats: P.cats, lines: ROWS.filter(r => inOrder(r) || gone(r)).map(r => pack(r, B)), byName: String(S.name || "").slice(0, 80) }, T); }
   catch (e) { busy = false; render(); return toast("الطلبية ما اتبعتتش. اتأكد من الإنترنت وحاول تاني، شغلك محفوظ."); }
   busy = false; drop(); UI.tab = "mine"; toast("تمام، الطلبية اتبعتت للإدارة."); logAct("إرسال طلبية الفرع");
   await loadMine(); render(); scrollTo(0, 0);
@@ -163,7 +176,7 @@ async function redo(id) {
   if (Object.keys(E).length || NEW.length) return toast("عندك طلبية لسه ما اتبعتتش. ابعتها أو امسحها الأول.");
   try { await setStatus([id], "cancelled"); } catch (e) { return toast("ما قدرناش نلغيها. ممكن الإدارة تكون بدأت فيها، افتح الشاشة من جديد."); }
   P = { from: o.from, to: o.to, cov: o.cov, cats: o.cats };
-  for (const l of o.lines) { if (l.w) NEW.push({ n: l.n, x: l.x || "", k: l.k, q: l.q, y: l.y }); else if (l.q !== l.e || l.y || l.t) E[l.c] = { ...(l.q !== l.e ? { q: l.q } : {}), ...(l.y ? { y: l.y } : {}), ...(l.t ? { ts: l.t } : {}), ...(l.e ? {} : { m: 1 }) }; }
+  for (const l of o.lines) { if (l.w) NEW.push({ n: l.n, x: l.x || "", k: l.k, q: l.q, y: l.y }); else if (l.q !== l.e || l.y || l.t) E[l.c] = { ...(l.z ? { d: 1 } : l.q !== l.e ? { q: l.q } : {}), ...(l.y ? { y: l.y } : {}), ...(l.t ? { ts: l.t } : {}), ...(l.e ? {} : { m: 1 }) }; }
   clampP(); await loadMine(); build(); UI.tab = "new"; UI.v = "list"; render(); toast("اتلغت، ورجّعنا لك تعديلاتك. طلبات التحويل اللي اتبعتت لسه شغالة.");
 }
 
@@ -185,7 +198,9 @@ document.addEventListener("click", e => {
   else if (a === "tab") { UI.tab = k; render(); scrollTo(0, 0); }
   else if (a === "tr") { const j = b.dataset.j, t = ed(r).t ||= {}; if (r.t[j]) { delete r.t[j]; delete t[B[j]]; } else r.t[j] = t[B[j]] = r.of[j]; save(); touch(k); }
   else if (a === "cut") { setQ(r, target(r)); document.querySelector(`[data-q="${k}"]`).value = r.q; touch(k); }
-  else if (a === "del") { if (r.w) NEW = NEW.filter(x => x !== r.src); else delete E[r.c]; build(); render(); }
+  else if (a === "del") takeOut(r);
+  else if (a === "undel") { delete ed(r).d; around(() => {}); if (UI.f === "rm" && !ROWS.some(x => x.rm)) { UI.f = "need"; render(); } }
+  else if (a === "undo") { const f = undo; undo = null; $("toast").classList.remove("on"); if (f && ROWS) around(f); }
   else if (a === "wipe") { $("dlg").innerHTML = '<h2>تمسح الطلبية دي؟</h2><p>الكميات والأسباب والأصناف اللي ضفتها هتتمسح. الطلبيات اللي اتبعتت مش هتتأثر.</p><div class="row"><button type="button" class="btn" data-a="wiped">امسح</button><button type="button" class="btn s" data-a="close">لا، سيبها</button></div>'; $("dlg").showModal(); }
   else if (a === "wiped") { $("dlg").close(); drop(); render(); scrollTo(0, 0); }
   else if (a === "add") addDlg(); else if (a === "new") newDlg(); else if (a === "close") $("dlg").close(); else if (a === "pick") addItem(k); else if (a === "picked") picked();
