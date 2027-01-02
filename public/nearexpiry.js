@@ -22,6 +22,12 @@ export const trOutKey = (vNo, code) =>
 export const trInKey = (fromBr, vNo, code, exp) =>
   "tri__" + safeSeg(fromBr) + "__" + safeSeg(vNo) + "__" + String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_") + "__" + String(exp || "").trim().replace(/[^0-9-]/g, "");
 
+export const trInChkKey = (fromBr, vNo, code) =>
+  "tric__" + safeSeg(fromBr) + "__" + safeSeg(vNo) + "__" + String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+
+export const histCodeKey = code =>
+  String(code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "x";
+
 const rq2 = v => Math.round(Number(v) * 100) / 100;
 const toMs = t => (t && t.toMillis ? t.toMillis() : typeof t === "number" ? t : null);
 
@@ -41,7 +47,7 @@ function unpackSrev(data) {
   const out = {};
   for (const [k, v] of Object.entries(raw)) {
     if (!v || typeof v !== "object" || !v.day || !v.code) continue;
-    const kind = v.kind === "tro" ? "tro" : v.kind === "tri" ? "tri" : "sale";
+    const kind = v.kind === "tro" ? "tro" : v.kind === "tri" ? "tri" : v.kind === "tric" ? "tric" : "sale";
     const row = {
       id: k,
       kind,
@@ -62,7 +68,7 @@ function unpackSrev(data) {
       row.cat = String(v.cat || "");
       row.qty = rq2(v.qty || 0);
       row.batches = mergeBatches(v.batches, []);
-    } else if (kind === "tri") {
+    } else if (kind === "tri" || kind === "tric") {
       row.from = String(v.from || "");
       row.no = String(v.no || "");
       row.exp = String(v.exp || "");
@@ -72,6 +78,96 @@ function unpackSrev(data) {
     }
     out[k] = row;
   }
+  return out;
+}
+
+function unpackHist(data) {
+  const raw = (data && data.hist && typeof data.hist === "object") ? data.hist : {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!v || typeof v !== "object" || !v.code) continue;
+    const exps = {};
+    if (v.exps && typeof v.exps === "object") {
+      for (const [ym, q] of Object.entries(v.exps)) {
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && Number(q) > 0) exps[ym] = rq2(q);
+      }
+    }
+    const vals = Object.entries(exps).sort((a, b) => a[0].localeCompare(b[0]));
+    if (!vals.length) continue;
+    out[k] = {
+      id: k,
+      code: String(v.code),
+      name: cleanName(v.name || v.code),
+      bc: String(v.bc || ""),
+      cat: String(v.cat || ""),
+      exps,
+      cnt: vals.length,
+      totQty: rq2(vals.reduce((a, [, q]) => a + q, 0)),
+      sold: rq2(v.sold || 0),
+      wh: rq2(v.wh || 0),
+      trOut: rq2(v.trOut || 0),
+      del: rq2(v.del || 0),
+      firstAt: toMs(v.firstAt) || toMs(v.lastAt) || 0,
+      lastAt: toMs(v.lastAt) || 0,
+      lastExp: vals[vals.length - 1][0],
+    };
+  }
+  return out;
+}
+
+function mergeHistRec(prev, entry) {
+  const exps = { ...((prev && prev.exps && typeof prev.exps === "object") ? prev.exps : {}) };
+  if (entry.exp && /^\d{4}-(0[1-9]|1[0-2])$/.test(entry.exp) && Number(entry.qty) > 0) {
+    exps[entry.exp] = rq2(Math.max(rq2(exps[entry.exp] || 0), rq2(entry.qty)));
+  }
+  const at = entry.upd || entry.at || Date.now();
+  return {
+    code: entry.code,
+    name: entry.name || (prev && prev.name) || entry.code,
+    bc: entry.bc || (prev && prev.bc) || "",
+    cat: entry.cat || (prev && prev.cat) || "",
+    exps,
+    sold: rq2((prev && prev.sold) || 0),
+    wh: rq2((prev && prev.wh) || 0),
+    trOut: rq2((prev && prev.trOut) || 0),
+    del: rq2((prev && prev.del) || 0),
+    firstAt: (prev && prev.firstAt) ? Math.min(prev.firstAt, at) : at,
+    lastAt: Math.max((prev && prev.lastAt) || 0, at),
+    lastExp: entry.exp || (prev && prev.lastExp) || "",
+  };
+}
+
+function cloneHistRec(rec) {
+  return rec ? { ...rec, exps: { ...(rec.exps || {}) } } : null;
+}
+
+function addHistOutcome(prev, info, field, qty, batches) {
+  const exps = { ...((prev && prev.exps && typeof prev.exps === "object") ? prev.exps : {}) };
+  for (const b of (Array.isArray(batches) ? batches : [])) {
+    if (b && b.exp && /^\d{4}-(0[1-9]|1[0-2])$/.test(b.exp) && Number(b.qty) > 0) {
+      exps[b.exp] = rq2(Math.max(rq2(exps[b.exp] || 0), rq2(b.qty)));
+    }
+  }
+  if (info && info.exp && /^\d{4}-(0[1-9]|1[0-2])$/.test(info.exp) && Number(info.qty) > 0) {
+    exps[info.exp] = rq2(Math.max(rq2(exps[info.exp] || 0), rq2(info.qty)));
+  }
+  const at = Date.now();
+  const keys = Object.keys(exps).sort();
+  const out = {
+    code: String((info && info.code) || (prev && prev.code) || ""),
+    name: (info && info.name) || (prev && prev.name) || String((info && info.code) || ""),
+    bc: (info && info.bc) || (prev && prev.bc) || "",
+    cat: (info && info.cat) || (prev && prev.cat) || "",
+    exps,
+    sold: rq2((prev && prev.sold) || 0),
+    wh: rq2((prev && prev.wh) || 0),
+    trOut: rq2((prev && prev.trOut) || 0),
+    del: rq2((prev && prev.del) || 0),
+    firstAt: (prev && prev.firstAt) ? Math.min(prev.firstAt, at) : at,
+    lastAt: Math.max((prev && prev.lastAt) || 0, at),
+    lastExp: (prev && prev.lastExp) || (info && info.exp) || (keys.length ? keys[keys.length - 1] : ""),
+  };
+  if (field && Number(qty) > 0) out[field] = rq2((out[field] || 0) + rq2(qty));
   return out;
 }
 
@@ -193,8 +289,33 @@ function dSeed() {
   ];
   const map = {};
   for (const [br, k, v] of rows) {
-    if (!map[br]) map[br] = { items: {}, upd: now };
+    if (!map[br]) map[br] = { items: {}, hist: {}, upd: now };
     map[br].items[k] = v;
+    const hk = histCodeKey(v.code);
+    map[br].hist[hk] = mergeHistRec(map[br].hist[hk], v);
+  }
+  // Sample cleared historical records so History tab shows sold, repeat & warehouse-return loss cases in demo
+  const pastYm1 = ymOff(-1), pastYm2 = ymOff(-2);
+  if (map["الزاهر"]) {
+    map["الزاهر"].hist[histCodeKey("9000049")] = {
+      code: "9000049", name: "DEMO DEpen 250 MG 10 SYRUP", bc: "6281000000259", cat: "دواء",
+      exps: { [pastYm2]: 3, [pastYm1]: 2 }, sold: 5, wh: 0, trOut: 0, del: 0,
+      firstAt: now - 45 * 86400000, lastAt: now - 12 * 86400000, lastExp: pastYm1,
+    };
+  }
+  if (map["جعرانة"]) {
+    map["جعرانة"].hist[histCodeKey("9999999")] = {
+      code: "9999999", name: "DEMO PANADOL-LIKE EXTRA 24 TAB", bc: "6280000099999", cat: "دواء",
+      exps: { [pastYm1]: 3 }, sold: 0, wh: 3, trOut: 0, del: 0,
+      firstAt: now - 25 * 86400000, lastAt: now - 18 * 86400000, lastExp: pastYm1,
+    };
+  }
+  if (map["العمرة"]) {
+    map["العمرة"].hist[histCodeKey("9000021")] = {
+      code: "9000021", name: "DEMO AMox 500 MG 20 CAP", bc: "6281000000111", cat: "دواء",
+      exps: { [pastYm2]: 2 }, sold: 0, wh: 2, trOut: 0, del: 0,
+      firstAt: now - 55 * 86400000, lastAt: now - 30 * 86400000, lastExp: pastYm2,
+    };
   }
   try { localStorage.setItem(DK, JSON.stringify(map)); } catch (e) {}
   return map;
@@ -217,15 +338,18 @@ const DEMO = {
   srevKey,
   trOutKey,
   trInKey,
+  trInChkKey,
+  histCodeKey,
   watch(scope, cb) {
     const go = () => {
-      const m = dLoad(), out = [], srev = {};
+      const m = dLoad(), out = [], srev = {}, hist = {};
       for (const [br, doc] of Object.entries(m)) {
         if (scope !== "all" && br !== scope) continue;
         out.push(...unpackBranchDoc(br, doc));
         srev[br] = unpackSrev(doc);
+        hist[br] = unpackHist(doc);
       }
-      cb(out, srev);
+      cb(out, srev, hist);
     };
     addEventListener("eb_ne_stock", go);
     addEventListener("storage", go);
@@ -241,9 +365,12 @@ const DEMO = {
     const m = dLoad();
     const entry = cleanEntry(d, demoUid());
     const k = neKey(entry.code, entry.exp);
-    if (!m[br]) m[br] = { items: {}, srev: {}, upd: Date.now() };
+    const hk = histCodeKey(entry.code);
+    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, upd: Date.now() };
     if (!m[br].items) m[br].items = {};
+    if (!m[br].hist) m[br].hist = {};
     m[br].items[k] = entry;
+    m[br].hist[hk] = mergeHistRec(m[br].hist[hk], entry);
     m[br].upd = Date.now();
     dSave(m);
     return k;
@@ -251,6 +378,12 @@ const DEMO = {
   async remove(br, key) {
     const m = dLoad();
     if (m[br] && m[br].items && key in m[br].items) {
+      const cur = m[br].items[key];
+      if (!m[br].hist) m[br].hist = {};
+      if (cur && cur.code) {
+        const hk = histCodeKey(cur.code);
+        m[br].hist[hk] = addHistOutcome(m[br].hist[hk], cur, "del", cur.qty);
+      }
       delete m[br].items[key];
       m[br].upd = Date.now();
       dSave(m);
@@ -258,17 +391,25 @@ const DEMO = {
   },
   async reviewSale(br, { day, code, name, sold, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
     const m = dLoad();
-    if (!m[br]) m[br] = { items: {}, srev: {}, upd: Date.now() };
+    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, upd: Date.now() };
     if (!m[br].items) m[br].items = {};
     if (!m[br].srev) m[br].srev = {};
+    if (!m[br].hist) m[br].hist = {};
     const sk = srevKey(day, code);
     const prevSrev = m[br].srev[sk] ? { ...m[br].srev[sk] } : null;
-    const { changed, prevItems, actualDed } = dedQty > 0
+    const { changed, prevItems, actualDed, dedBatches } = dedQty > 0
       ? computeFefoDeduction(m[br].items, code, dedQty, batchId)
-      : { changed: {}, prevItems: {}, actualDed: 0 };
+      : { changed: {}, prevItems: {}, actualDed: 0, dedBatches: [] };
     for (const [k, v] of Object.entries(changed)) {
       if (v === null) delete m[br].items[k];
       else m[br].items[k] = v;
+    }
+    let prevHist = null;
+    if (actualDed > 0) {
+      const hk = histCodeKey(code);
+      prevHist = { key: hk, val: cloneHistRec(m[br].hist[hk]) };
+      const samplePrev = Object.values(prevItems)[0] || { code, name };
+      m[br].hist[hk] = addHistOutcome(m[br].hist[hk], { code, name: name || samplePrev.name, bc: samplePrev.bc || "", cat: samplePrev.cat || "" }, "sold", actualDed, dedBatches);
     }
     const baseRev = prevSrev ? rq2(prevSrev.reviewed || 0) : 0;
     const nextReviewed = rq2(Math.max(baseRev + actualDed + rq2(farQty), rq2(sold)));
@@ -282,21 +423,22 @@ const DEMO = {
       byName: String(byName || "").slice(0, 80),
       at: Date.now(),
     };
-    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 21);
+    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(m[br].srev)) {
       if (k === sk || !v || !v.day) continue;
-      const c = (v.kind === "tro" || v.kind === "tri") ? cutTr : cutSale;
+      const c = (v.kind === "tro" || v.kind === "tri" || v.kind === "tric") ? cutTr : cutSale;
       if (v.day < c) delete m[br].srev[k];
     }
     m[br].upd = Date.now();
     dSave(m);
-    return { sk, prevItems, prevSrev, actualDed };
+    return { sk, prevItems, prevSrev, prevHist, actualDed };
   },
   async reviewTransferOut(br, { no, day, to, toBr = false, code, name, bc = "", cat = "", qty, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
     const m = dLoad();
-    if (!m[br]) m[br] = { items: {}, srev: {}, upd: Date.now() };
+    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, upd: Date.now() };
     if (!m[br].items) m[br].items = {};
     if (!m[br].srev) m[br].srev = {};
+    if (!m[br].hist) m[br].hist = {};
     const sk = trOutKey(no, code);
     const prevSrev = m[br].srev[sk] ? { ...m[br].srev[sk] } : null;
     const { changed, prevItems, actualDed, dedBatches, remNeLeft } = dedQty > 0
@@ -305,6 +447,13 @@ const DEMO = {
     for (const [k, v] of Object.entries(changed)) {
       if (v === null) delete m[br].items[k];
       else m[br].items[k] = v;
+    }
+    let prevHist = null;
+    if (actualDed > 0) {
+      const hk = histCodeKey(code);
+      prevHist = { key: hk, val: cloneHistRec(m[br].hist[hk]) };
+      const samplePrev = Object.values(prevItems)[0] || { code, name, bc, cat };
+      m[br].hist[hk] = addHistOutcome(m[br].hist[hk], { code, name: name || samplePrev.name, bc: bc || samplePrev.bc || "", cat: cat || samplePrev.cat || "" }, toBr ? "trOut" : "wh", actualDed, dedBatches);
     }
     const baseRev = prevSrev ? rq2(prevSrev.reviewed || 0) : 0;
     let addFar = rq2(farQty);
@@ -334,42 +483,48 @@ const DEMO = {
       byName: String(byName || "").slice(0, 80),
       at: Date.now(),
     };
-    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 21);
+    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(m[br].srev)) {
       if (k === sk || !v || !v.day) continue;
-      const c = (v.kind === "tro" || v.kind === "tri") ? cutTr : cutSale;
+      const c = (v.kind === "tro" || v.kind === "tri" || v.kind === "tric") ? cutTr : cutSale;
       if (v.day < c) delete m[br].srev[k];
     }
     m[br].upd = Date.now();
     dSave(m);
-    return { sk, prevItems, prevSrev, actualDed, dedBatches, autoFar: addFar, remUnrev: rq2(Math.max(0, totQty - nextReviewed)) };
+    return { sk, prevItems, prevSrev, prevHist, actualDed, dedBatches, autoFar: addFar, remUnrev: rq2(Math.max(0, totQty - nextReviewed)) };
   },
-  async confirmTransferIn(br, { from, no, day, code, name, bc = "", cat = "", exp, sentQty, acceptQty = 0, byName = "" }) {
+  async confirmTransferIn(br, { from, no, day, code, name, bc = "", cat = "", exp = "", sentQty, acceptQty = 0, byName = "", isCheck = false }) {
     const m = dLoad();
-    if (!m[br]) m[br] = { items: {}, srev: {}, upd: Date.now() };
+    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, upd: Date.now() };
     if (!m[br].items) m[br].items = {};
     if (!m[br].srev) m[br].srev = {};
-    const sk = trInKey(from, no, code, exp);
+    if (!m[br].hist) m[br].hist = {};
+    const sk = isCheck ? trInChkKey(from, no, code) : trInKey(from, no, code, exp);
     const prevSrev = m[br].srev[sk] ? { ...m[br].srev[sk] } : null;
     const prevConf = prevSrev ? rq2(prevSrev.confirmed || 0) : 0;
     const unconf = rq2(Math.max(0, rq2(sentQty) - prevConf));
     const acc = rq2(Math.max(0, acceptQty));
     const ign = rq2(Math.max(0, unconf - acc));
     const prevItems = {};
+    let prevHist = null;
     if (acc > 0) {
       const ik = neKey(code, exp);
       const cur = m[br].items[ik];
       prevItems[ik] = cur ? { ...cur } : null;
       const nextQty = rq2((cur ? Number(cur.qty) || 0 : 0) + acc);
       const nt = cur && cur.note ? cur.note : `محوّل من ${from}${no ? " (#" + no + ")" : ""}`;
-      m[br].items[ik] = cleanEntry({
+      const entry = cleanEntry({
         code, name, bc: (cur && cur.bc) || bc, cat: (cur && cur.cat) || cat,
         exp, qty: nextQty, note: nt, by: cur ? cur.by : demoUid(),
         byName: cur ? cur.byName : byName, at: cur ? cur.at : Date.now(),
       }, demoUid());
+      m[br].items[ik] = entry;
+      const hk = histCodeKey(entry.code);
+      prevHist = { key: hk, val: cloneHistRec(m[br].hist[hk]) };
+      m[br].hist[hk] = mergeHistRec(m[br].hist[hk], entry);
     }
     m[br].srev[sk] = {
-      kind: "tri",
+      kind: isCheck ? "tric" : "tri",
       day: String(day).slice(0, 10),
       from: String(from || "").slice(0, 80),
       no: String(no || "").slice(0, 40),
@@ -382,28 +537,33 @@ const DEMO = {
       byName: String(byName || "").slice(0, 80),
       at: Date.now(),
     };
-    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 21);
+    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(m[br].srev)) {
       if (k === sk || !v || !v.day) continue;
-      const c = (v.kind === "tro" || v.kind === "tri") ? cutTr : cutSale;
+      const c = (v.kind === "tro" || v.kind === "tri" || v.kind === "tric") ? cutTr : cutSale;
       if (v.day < c) delete m[br].srev[k];
     }
     m[br].upd = Date.now();
     dSave(m);
-    return { sk, prevItems, prevSrev, accepted: acc };
+    return { sk, prevItems, prevSrev, prevHist, accepted: acc };
   },
   async restoreReview(br, snap) {
     if (!snap) return;
     const m = dLoad();
-    if (!m[br]) m[br] = { items: {}, srev: {}, upd: Date.now() };
+    if (!m[br]) m[br] = { items: {}, srev: {}, hist: {}, upd: Date.now() };
     if (!m[br].items) m[br].items = {};
     if (!m[br].srev) m[br].srev = {};
+    if (!m[br].hist) m[br].hist = {};
     for (const [k, v] of Object.entries(snap.prevItems || {})) {
       if (v === null) delete m[br].items[k];
       else m[br].items[k] = v;
     }
     if (snap.prevSrev) m[br].srev[snap.sk] = snap.prevSrev;
     else delete m[br].srev[snap.sk];
+    if (snap.prevHist && snap.prevHist.key) {
+      if (snap.prevHist.val === null) delete m[br].hist[snap.prevHist.key];
+      else m[br].hist[snap.prevHist.key] = snap.prevHist.val;
+    }
     m[br].upd = Date.now();
     dSave(m);
   },
@@ -415,21 +575,28 @@ const LIVE = {
   srevKey,
   trOutKey,
   trInKey,
+  trInChkKey,
+  histCodeKey,
   watch(scope, cb, onErr) {
     if (scope === "all") {
       return onSnapshot(fs.collection(db, "ne_stock"), snap => {
-        const out = [], srev = {};
+        const out = [], srev = {}, hist = {};
         snap.forEach(d => {
           const data = d.data();
           out.push(...unpackBranchDoc(d.id, data));
           srev[d.id] = unpackSrev(data);
+          hist[d.id] = unpackHist(data);
         });
-        cb(out, srev);
+        cb(out, srev, hist);
       }, e => onErr && onErr(e));
     }
     return onSnapshot(fs.doc(db, "ne_stock", scope), snap => {
       const data = snap.exists() ? snap.data() : null;
-      cb(data ? unpackBranchDoc(snap.id, data) : [], data ? { [snap.id]: unpackSrev(data) } : {});
+      cb(
+        data ? unpackBranchDoc(snap.id, data) : [],
+        data ? { [snap.id]: unpackSrev(data) } : {},
+        data ? { [snap.id]: unpackHist(data) } : {}
+      );
     }, e => onErr && onErr(e));
   },
   async getAllOnce() {
@@ -447,8 +614,20 @@ const LIVE = {
     if (!u) throw new Error("no user");
     const entry = cleanEntry(d, u.uid);
     const k = neKey(entry.code, entry.exp);
+    const hk = histCodeKey(entry.code);
     await fs.setDoc(fs.doc(db, "ne_stock", br), {
       items: { [k]: entry },
+      hist: {
+        [hk]: {
+          code: entry.code,
+          name: entry.name,
+          bc: entry.bc,
+          cat: entry.cat,
+          exps: { [entry.exp]: entry.qty },
+          lastAt: entry.upd,
+          lastExp: entry.exp,
+        },
+      },
       upd: fs.serverTimestamp(),
     }, { merge: true });
     return k;
@@ -456,10 +635,21 @@ const LIVE = {
   async remove(br, key) {
     const u = auth.currentUser;
     if (!u) throw new Error("no user");
-    await fs.updateDoc(fs.doc(db, "ne_stock", br), {
+    const ref = fs.doc(db, "ne_stock", br);
+    const snap = await fs.getDoc(ref);
+    const data = snap.exists() ? snap.data() : {};
+    const itemsMap = (data && data.items && typeof data.items === "object") ? data.items : {};
+    const histMap = (data && data.hist && typeof data.hist === "object") ? data.hist : {};
+    const cur = itemsMap[key];
+    const patch = {
       [`items.${key}`]: deleteField(),
       upd: fs.serverTimestamp(),
-    });
+    };
+    if (cur && cur.code) {
+      const hk = histCodeKey(cur.code);
+      patch[`hist.${hk}`] = addHistOutcome(histMap[hk], cur, "del", cur.qty);
+    }
+    await fs.updateDoc(ref, patch);
   },
   async reviewSale(br, { day, code, name, sold, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
     const u = auth.currentUser;
@@ -469,11 +659,12 @@ const LIVE = {
     const data = snap.exists() ? snap.data() : {};
     const itemsMap = (data && data.items && typeof data.items === "object") ? data.items : {};
     const srevMap = (data && data.srev && typeof data.srev === "object") ? data.srev : {};
+    const histMap = (data && data.hist && typeof data.hist === "object") ? data.hist : {};
     const sk = srevKey(day, code);
     const prevSrev = srevMap[sk] ? { ...srevMap[sk] } : null;
-    const { changed, prevItems, actualDed } = dedQty > 0
+    const { changed, prevItems, actualDed, dedBatches } = dedQty > 0
       ? computeFefoDeduction(itemsMap, code, dedQty, batchId)
-      : { changed: {}, prevItems: {}, actualDed: 0 };
+      : { changed: {}, prevItems: {}, actualDed: 0, dedBatches: [] };
     const baseRev = prevSrev ? rq2(prevSrev.reviewed || 0) : 0;
     const nextReviewed = rq2(Math.max(baseRev + actualDed + rq2(farQty), rq2(sold)));
     const nextEntry = {
@@ -490,18 +681,27 @@ const LIVE = {
     for (const [k, v] of Object.entries(changed)) {
       patch[`items.${k}`] = v === null ? deleteField() : v;
     }
-    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 21);
+    let prevHist = null, nextHistKey = "", nextHistVal = null;
+    if (actualDed > 0) {
+      nextHistKey = histCodeKey(code);
+      prevHist = { key: nextHistKey, val: cloneHistRec(histMap[nextHistKey]) };
+      const samplePrev = Object.values(prevItems)[0] || { code, name };
+      nextHistVal = addHistOutcome(histMap[nextHistKey], { code, name: name || samplePrev.name, bc: samplePrev.bc || "", cat: samplePrev.cat || "" }, "sold", actualDed, dedBatches);
+      patch[`hist.${nextHistKey}`] = nextHistVal;
+    }
+    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(srevMap)) {
       if (k === sk || !v || !v.day) continue;
-      const c = (v.kind === "tro" || v.kind === "tri") ? cutTr : cutSale;
+      const c = (v.kind === "tro" || v.kind === "tri" || v.kind === "tric") ? cutTr : cutSale;
       if (v.day < c) patch[`srev.${k}`] = deleteField();
     }
     if (snap.exists()) {
       await fs.updateDoc(ref, patch);
     } else {
-      await fs.setDoc(ref, { items: {}, srev: { [sk]: nextEntry }, upd: fs.serverTimestamp() }, { merge: true });
+      const initHist = nextHistKey && nextHistVal ? { [nextHistKey]: nextHistVal } : {};
+      await fs.setDoc(ref, { items: {}, srev: { [sk]: nextEntry }, hist: initHist, upd: fs.serverTimestamp() }, { merge: true });
     }
-    return { sk, prevItems, prevSrev, actualDed };
+    return { sk, prevItems, prevSrev, prevHist, actualDed };
   },
   async reviewTransferOut(br, { no, day, to, toBr = false, code, name, bc = "", cat = "", qty, dedQty = 0, farQty = 0, batchId = "", byName = "" }) {
     const u = auth.currentUser;
@@ -511,6 +711,7 @@ const LIVE = {
     const data = snap.exists() ? snap.data() : {};
     const itemsMap = (data && data.items && typeof data.items === "object") ? data.items : {};
     const srevMap = (data && data.srev && typeof data.srev === "object") ? data.srev : {};
+    const histMap = (data && data.hist && typeof data.hist === "object") ? data.hist : {};
     const sk = trOutKey(no, code);
     const prevSrev = srevMap[sk] ? { ...srevMap[sk] } : null;
     const { changed, prevItems, actualDed, dedBatches, remNeLeft } = dedQty > 0
@@ -547,20 +748,29 @@ const LIVE = {
     for (const [k, v] of Object.entries(changed)) {
       patch[`items.${k}`] = v === null ? deleteField() : v;
     }
-    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 21);
+    let prevHist = null, nextHistKey = "", nextHistVal = null;
+    if (actualDed > 0) {
+      nextHistKey = histCodeKey(code);
+      prevHist = { key: nextHistKey, val: cloneHistRec(histMap[nextHistKey]) };
+      const samplePrev = Object.values(prevItems)[0] || { code, name, bc, cat };
+      nextHistVal = addHistOutcome(histMap[nextHistKey], { code, name: name || samplePrev.name, bc: bc || samplePrev.bc || "", cat: cat || samplePrev.cat || "" }, toBr ? "trOut" : "wh", actualDed, dedBatches);
+      patch[`hist.${nextHistKey}`] = nextHistVal;
+    }
+    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(srevMap)) {
       if (k === sk || !v || !v.day) continue;
-      const c = (v.kind === "tro" || v.kind === "tri") ? cutTr : cutSale;
+      const c = (v.kind === "tro" || v.kind === "tri" || v.kind === "tric") ? cutTr : cutSale;
       if (v.day < c) patch[`srev.${k}`] = deleteField();
     }
     if (snap.exists()) {
       await fs.updateDoc(ref, patch);
     } else {
-      await fs.setDoc(ref, { items: {}, srev: { [sk]: nextEntry }, upd: fs.serverTimestamp() }, { merge: true });
+      const initHist = nextHistKey && nextHistVal ? { [nextHistKey]: nextHistVal } : {};
+      await fs.setDoc(ref, { items: {}, srev: { [sk]: nextEntry }, hist: initHist, upd: fs.serverTimestamp() }, { merge: true });
     }
-    return { sk, prevItems, prevSrev, actualDed, dedBatches, autoFar: addFar, remUnrev: rq2(Math.max(0, totQty - nextReviewed)) };
+    return { sk, prevItems, prevSrev, prevHist, actualDed, dedBatches, autoFar: addFar, remUnrev: rq2(Math.max(0, totQty - nextReviewed)) };
   },
-  async confirmTransferIn(br, { from, no, day, code, name, bc = "", cat = "", exp, sentQty, acceptQty = 0, byName = "" }) {
+  async confirmTransferIn(br, { from, no, day, code, name, bc = "", cat = "", exp = "", sentQty, acceptQty = 0, byName = "", isCheck = false }) {
     const u = auth.currentUser;
     if (!u) throw new Error("no user");
     const ref = fs.doc(db, "ne_stock", br);
@@ -568,14 +778,15 @@ const LIVE = {
     const data = snap.exists() ? snap.data() : {};
     const itemsMap = (data && data.items && typeof data.items === "object") ? data.items : {};
     const srevMap = (data && data.srev && typeof data.srev === "object") ? data.srev : {};
-    const sk = trInKey(from, no, code, exp);
+    const histMap = (data && data.hist && typeof data.hist === "object") ? data.hist : {};
+    const sk = isCheck ? trInChkKey(from, no, code) : trInKey(from, no, code, exp);
     const prevSrev = srevMap[sk] ? { ...srevMap[sk] } : null;
     const prevConf = prevSrev ? rq2(prevSrev.confirmed || 0) : 0;
     const unconf = rq2(Math.max(0, rq2(sentQty) - prevConf));
     const acc = rq2(Math.max(0, acceptQty));
     const ign = rq2(Math.max(0, unconf - acc));
     const prevItems = {};
-    let nextItemKey = "", nextItemVal = null;
+    let prevHist = null, nextItemKey = "", nextItemVal = null, nextHistKey = "", nextHistVal = null;
     if (acc > 0) {
       nextItemKey = neKey(code, exp);
       const cur = itemsMap[nextItemKey];
@@ -587,9 +798,12 @@ const LIVE = {
         exp, qty: nextQty, note: nt, by: cur ? cur.by : u.uid,
         byName: cur ? cur.byName : byName, at: cur ? cur.at : Date.now(),
       }, u.uid);
+      nextHistKey = histCodeKey(nextItemVal.code);
+      prevHist = { key: nextHistKey, val: cloneHistRec(histMap[nextHistKey]) };
+      nextHistVal = mergeHistRec(histMap[nextHistKey], nextItemVal);
     }
     const nextEntry = {
-      kind: "tri",
+      kind: isCheck ? "tric" : "tri",
       day: String(day).slice(0, 10),
       from: String(from || "").slice(0, 80),
       no: String(no || "").slice(0, 40),
@@ -604,19 +818,21 @@ const LIVE = {
     };
     const patch = { [`srev.${sk}`]: nextEntry, upd: fs.serverTimestamp() };
     if (nextItemKey && nextItemVal) patch[`items.${nextItemKey}`] = nextItemVal;
-    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 21);
+    if (nextHistKey && nextHistVal) patch[`hist.${nextHistKey}`] = nextHistVal;
+    const cutSale = pruneCutoffDay(day, 14), cutTr = pruneCutoffDay(day, 45);
     for (const [k, v] of Object.entries(srevMap)) {
       if (k === sk || !v || !v.day) continue;
-      const c = (v.kind === "tro" || v.kind === "tri") ? cutTr : cutSale;
+      const c = (v.kind === "tro" || v.kind === "tri" || v.kind === "tric") ? cutTr : cutSale;
       if (v.day < c) patch[`srev.${k}`] = deleteField();
     }
     if (snap.exists()) {
       await fs.updateDoc(ref, patch);
     } else {
       const initItems = nextItemKey && nextItemVal ? { [nextItemKey]: nextItemVal } : {};
-      await fs.setDoc(ref, { items: initItems, srev: { [sk]: nextEntry }, upd: fs.serverTimestamp() }, { merge: true });
+      const initHist = nextHistKey && nextHistVal ? { [nextHistKey]: nextHistVal } : {};
+      await fs.setDoc(ref, { items: initItems, srev: { [sk]: nextEntry }, hist: initHist, upd: fs.serverTimestamp() }, { merge: true });
     }
-    return { sk, prevItems, prevSrev, accepted: acc };
+    return { sk, prevItems, prevSrev, prevHist, accepted: acc };
   },
   async restoreReview(br, snap) {
     if (!snap) return;
@@ -628,6 +844,9 @@ const LIVE = {
       patch[`items.${k}`] = v === null ? deleteField() : v;
     }
     patch[`srev.${snap.sk}`] = snap.prevSrev ? snap.prevSrev : deleteField();
+    if (snap.prevHist && snap.prevHist.key) {
+      patch[`hist.${snap.prevHist.key}`] = snap.prevHist.val === null ? deleteField() : snap.prevHist.val;
+    }
     await fs.updateDoc(ref, patch);
   },
 };
