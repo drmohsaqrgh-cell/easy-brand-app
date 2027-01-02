@@ -46,7 +46,8 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:top}td b.big
 .al button,.wn button{border:0;border-radius:8px;background:#fff;color:var(--g);font-weight:700;padding:4px 11px;min-height:36px;font-size:13px;margin-top:3px}
 .al button[aria-pressed=true]{background:var(--ok);color:#fff}
 .q{width:78px;min-height:42px;font-size:17px;text-align:center;font-weight:700;padding:3px}
-.why{width:100%;font-size:13px;min-height:38px;margin-top:6px}.miss{border-color:var(--bad);background:var(--badbg)}
+.why{width:100%;font-size:13px;min-height:38px;margin-top:6px}.rdy{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rdy .chip{font-size:12.5px;padding:3px 10px;min-height:36px;text-align:start}
+.miss{border-color:var(--bad);background:var(--badbg)}
 .up{color:var(--bad);font-weight:700}
 .li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:7px 0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}

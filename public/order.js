@@ -56,7 +56,11 @@ const shown = () => { const q = nrm(UI.q).split(" ").filter(Boolean); return sor
 
 // ---------- drawing ----------
 const badge = r => r.w ? "" : r.q > r.need ? ` <span class="tag t-bad">زيادة ${fm(r.q - r.need)}</span>` : r.q < target(r) ? ' <span class="tag t-inf">أقل من المعدل</span>' : "";
-const askH = (r, k) => badge(r) + (r.q > 0 && (r.w || r.q > r.need) ? `<input class="why ${UI.bad && needWhy(r) ? "miss" : ""}" data-why="${k}" maxlength="300" value="${esc(r.why)}" placeholder="${r.w ? "ليه محتاجه؟" : "اكتب سبب الزيادة"} (لازم)" aria-label="السبب">` : "");
+// ready answers for the reason (owner, 2027-01-02): one press fills the box, and the pharmacist can still write his own
+const WHYS = { up: ["الطلب عليه زاد", "زبون ثابت بياخده", "كان خلصان، فمعدله طالع قليل", "موسمه داخل"], w: ["بيتسأل عليه كتير", "زبون ثابت محتاجه", "دكتور قريب بيكتبه", "بديل لصنف ناقص"] };
+const readyH = (L, now, k) => `<div class="rdy">${L.map(t => `<button type="button" class="chip" data-a="why" data-k="${k}" data-t="${t}" aria-pressed="${t === now}">${t}</button>`).join("")}</div>`;
+const whysH = (r, k) => { const L = WHYS[r.w ? "w" : "up"], y = String(r.why || "").trim(); return !y || L.includes(y) ? readyH(L, y, k) : ""; };   // gone once he writes his own
+const askH = (r, k) => badge(r) + (r.q > 0 && (r.w || r.q > r.need) ? `<input class="why ${UI.bad && needWhy(r) ? "miss" : ""}" data-why="${k}" maxlength="300" value="${esc(r.why)}" placeholder="${r.w ? "ليه محتاجه؟" : "اكتب سبب الزيادة"} (لازم)" aria-label="السبب">${whysH(r, k)}` : "");
 // why the other branch can give it, step by step (owner, 2026-12-28: «عنده زيادة 3 وهيسيب لنفسه 0» was not understood)
 const spareH = (g, q) => `رصيده <b>${fm(g.st)}</b>${g.bad ? ` (منهم ${fm(g.bad)} منتهي أو قريب الانتهاء، مش محسوبين)` : ""}.<br>${g.keep ? `محتاج لنفسه <b>${fm(g.keep)}</b> (تغطية ${fm(g.c)} يوم على بيع آخر ${fm(g.d)} يوم).` : g.sold ? "التغطية المحددة له 0 يوم، فمش محجوز له حاجة." : `ما باعش منه في آخر ${fm(g.d)} يوم، فمش محتاجه.`}<br>يقدر يدّي <b>${fm(g.free)}</b>، ولو خدت ${fm(q)} يتبقى عنده <b>${fm(g.st - q)}</b>.`;
 const trH = (r, k) => Object.entries(r.of).map(([j, q]) => { const g = r.g[j]; return `<div class="al">اطلب تحويل <b class="n">${fm(q)}</b> من فرع <b>${esc(B[j])}</b><div class="small">${spareH(g, q)}</div>${g.fast ? `<div class="small" style="color:var(--warn)"><b>انتبه:</b> بيعه زاد في آخر شهر (${fm(g.r1)} بدل ${fm(g.r)} في الشهر)</div>` : ""}${r.ts[j] ? `<b class="small">✓ اتبعت قبل كده (${fm(r.ts[j])})</b>` : `<button type="button" data-a="tr" data-k="${k}" data-j="${j}" aria-pressed="${!!r.t[j]}">${r.t[j] ? "✓ هيتطلب، دوس للإلغاء" : "اطلب التحويل"}</button>`}</div>`; }).join("")
@@ -109,6 +113,7 @@ function render() {
   foot();
 }
 // what changes while a number is typed: never the box being typed in
+const setWhy = (r, t) => { r.why = t; if (r.w) r.src.y = t; else ed(r).y = t; save(); };
 function touch(k) { const r = ROWS[k], a = document.querySelector(`[data-ask="${k}"]`), t = document.querySelector(`[data-tr="${k}"]`); if (a) a.innerHTML = askH(r, k); if (t) { t.innerHTML = trH(r, k); } $("kp").innerHTML = kpH(); foot(); }
 const setQ = (r, q) => { r.q = q; if (r.w) r.src.q = q; else if (q === r.need && !r.man) delete ed(r).q; else ed(r).q = q; save(); };
 
@@ -119,7 +124,7 @@ function addDlg() {
   d.showModal(); go(); $("aq").oninput = go; $("aq").focus();
 }
 function newDlg() {
-  $("dlg").innerHTML = `<h2>صنف جديد بيتسأل عليه</h2><label for="nn">اسم الصنف</label><input id="nn" maxlength="150"><label for="nx">التركيز أو الشكل (لو معروف)</label><input id="nx" maxlength="60"><label for="nc">الفئة</label><select id="nc">${CATS.map(c => `<option>${c}</option>`).join("")}</select><label for="nq">الكمية</label><input id="nq" type="number" inputmode="numeric" min="1" max="99999" value="1"><label for="ny">ليه محتاجه؟ (لازم)</label><input id="ny" maxlength="300"><div class="row" style="margin-top:14px"><button type="button" class="btn" data-a="addnew">ضيفه للطلبية</button><button type="button" class="btn s" data-a="close">إلغاء</button></div>`;
+  $("dlg").innerHTML = `<h2>صنف جديد بيتسأل عليه</h2><label for="nn">اسم الصنف</label><input id="nn" maxlength="150"><label for="nx">التركيز أو الشكل (لو معروف)</label><input id="nx" maxlength="60"><label for="nc">الفئة</label><select id="nc">${CATS.map(c => `<option>${c}</option>`).join("")}</select><label for="nq">الكمية</label><input id="nq" type="number" inputmode="numeric" min="1" max="99999" value="1"><label for="ny">ليه محتاجه؟ (لازم)</label><input id="ny" maxlength="300">${readyH(WHYS.w, "", "ny")}<div class="row" style="margin-top:14px"><button type="button" class="btn" data-a="addnew">ضيفه للطلبية</button><button type="button" class="btn s" data-a="close">إلغاء</button></div>`;
   $("dlg").showModal(); $("nn").focus();
 }
 const int = v => Math.min(99999, Math.max(0, Math.round(+v || 0)));
@@ -170,6 +175,10 @@ document.addEventListener("click", e => {
   else if (a === "wipe") { $("dlg").innerHTML = '<h2>تمسح الطلبية دي؟</h2><p>الكميات والأسباب والأصناف اللي ضفتها هتتمسح. الطلبيات اللي اتبعتت مش هتتأثر.</p><div class="row"><button type="button" class="btn" data-a="wiped">امسح</button><button type="button" class="btn s" data-a="close">لا، سيبها</button></div>'; $("dlg").showModal(); }
   else if (a === "wiped") { $("dlg").close(); drop(); render(); scrollTo(0, 0); }
   else if (a === "add") addDlg(); else if (a === "new") newDlg(); else if (a === "close") $("dlg").close(); else if (a === "pick") addItem(k);
+  else if (a === "why") {
+    const t = b.dataset.t, k = b.dataset.k; if (k === "ny") { $("ny").value = t; b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); return; }
+    setWhy(ROWS[k], t); touch(k);
+  }
   else if (a === "addnew") { const n = $("nn").value.trim(), y = $("ny").value.trim(), q = int($("nq").value); if (!n) return $("nn").focus(); if (!q) return $("nq").focus(); if (!y) return $("ny").focus(); NEW.unshift({ n, x: $("nx").value.trim(), k: $("nc").value, q, y }); $("dlg").close(); UI.f = "need"; UI.q = ""; build(); added(ROWS[0]); }
   else if (a === "review") { const L = ROWS.filter(inOrder); if (L.some(needWhy)) { UI.bad = true; UI.f = "bad"; UI.q = ""; render(); return toast("اكتب سبب الزيادة قدام الأصناف دي الأول."); } if (!L.some(r => r.q > 0 || Object.keys(r.t).length)) return toast("الطلبية فاضية."); UI.bad = false; if (UI.f === "bad") UI.f = "need"; UI.v = "review"; arrange(); render(); scrollTo(0, 0); }
   else if (a === "back") { UI.v = "list"; render(); } else if (a === "send") send();
@@ -178,7 +187,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const { q, why } = e.target.dataset;
   if (q != null) { setQ(ROWS[q], int(e.target.value)); touch(q); }
-  else if (why != null) { const r = ROWS[why]; r.why = e.target.value; if (r.w) r.src.y = r.why; else ed(r).y = r.why; e.target.classList.toggle("miss", UI.bad && needWhy(r)); save(); foot(); }
+  else if (why != null) { const r = ROWS[why]; setWhy(r, e.target.value); const d = e.target.nextElementSibling, h = whysH(r, why); if (d) d.remove(); if (h) e.target.insertAdjacentHTML("afterend", h); e.target.classList.toggle("miss", UI.bad && needWhy(r)); save(); foot(); }
   else if (e.target.id === "sq") { UI.q = e.target.value; UI.max = PAGE; $("tb").innerHTML = tableH(); }
 });
 document.addEventListener("change", async e => {
