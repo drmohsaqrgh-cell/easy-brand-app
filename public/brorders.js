@@ -28,7 +28,7 @@ ${EDIT ? `<div class="row" style="margin-top:16px"><button type="button" class="
 function setRate(b, c, f, v) { for (const x of b === "*" ? BRS : [b]) for (const y of c === "*" ? CATS : [c]) { const o = rateOf(CFG, x, y); o[f] = v; (CFG.st[x] ||= {})[y] = o; } dirty = true; }
 
 // ---------- «طلبيات الفروع» ----------
-const FT = { "": "كل الأصناف", up: "زيادة عن المعدل", tr: "راجع التحويل", nw: "أصناف جديدة", low: "أقل من المعدل", fast: "بيع الفرع التاني زاد" };
+const FT = { "": "كل الأصناف", up: "زيادة عن المعدل", tr: "راجع التحويل", nw: "أصناف جديدة", low: "أقل من المعدل", rm: "شالها الصيدلي", fast: "بيع الفرع التاني زاد" };
 const hit = l => (!UI.f || FLAGS[UI.f](l)) && (!UI.cat || l.k === UI.cat);
 const named = l => nrm(UI.q).split(" ").filter(Boolean).every(w => nrm(l.n + " " + (l.c || "")).includes(w));
 const trText = l => { const t = transfer(l); if (!t) return null; const f = esc(t.from.join(" و")); return t.k === "no" ? ["t-bad", `يقدر يجيب ${fm(t.can)} من ${f} وما طلبش`] : t.k === "cut" ? ["t-ok", `طلب تحويل ${fm(t.got)} من ${f} وقلّل الكمية`] : ["t-warn", `طلب تحويل ${fm(t.got)} من ${f} وما قلّلش (المفروض ${fm(t.left)})`]; };
@@ -37,7 +37,7 @@ const nameTd = l => `<td class="w w0">${phWrap(l.c, l.n, `<span class="nm">${esc
 const more = n => n > UI.max ? `<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn s" data-a="more">اعرض كمان (باقي ${fm(n - UI.max)})</button></div>` : "";
 const none = '<p class="empty mute">مفيش أصناف بالاختيار ده.</p>';
 function noteOf(b, l) {
-  const a = []; if (l.w) a.push("السبب: " + esc(l.y)); else if (FLAGS.up(l)) a.push(`<span class="up">زوّد ${fm(l.q - l.e)}</span> (المعدل ${fm(l.e)}، طلب ${fm(l.q)}). السبب: ${esc(l.y)}`); else if (FLAGS.low(l)) a.push(`<span class="tag t-inf">أقل من المعدل (${fm(l.e)})</span>`);
+  const a = []; if (l.w) a.push("السبب: " + esc(l.y)); else if (FLAGS.up(l)) a.push(`<span class="up">زوّد ${fm(l.q - l.e)}</span> (المعدل ${fm(l.e)}، طلب ${fm(l.q)}). السبب: ${esc(l.y)}`); else if (l.z) a.push(`<span class="tag t-bad">شاله الصيدلي</span> (المعدل ${fm(l.e)})`); else if (FLAGS.low(l)) a.push(`<span class="tag t-inf">أقل من المعدل (${fm(l.e)})</span>`);
   const t = trTag(l); if (t) a.push(t); return a.length ? `<div class="rs"><b>${esc(b)}:</b> ${a.join(" ")}</div>` : "";
 }
 function tableH() {
@@ -46,7 +46,7 @@ function tableH() {
     return L.length ? `<table class="L A"><thead><tr><th style="width:21%">الصنف</th>${BRS.map(b => `<th>${b}</th>`).join("")}<th>المجموع</th><th style="width:36%">ملاحظات الفروع</th></tr></thead><tbody>${L.slice(0, UI.max).map(g => `<tr>${nameTd(g)}${BRS.map(b => { const l = g.b[b], u = l && FLAGS.up(l); return `<td data-l="${b}" class="n ${u ? "up" : ""}">${l ? fm(l.q) + (u ? " ▲" : "") : "-"}</td>`; }).join("")}<td class="w" data-l="المجموع"><b class="big n">${fm(g.q)}</b></td><td class="w" data-l="ملاحظات الفروع">${Object.entries(g.b).map(([b, l]) => noteOf(b, l)).join("") + g.clash.map(x => `<div class="wn">فرع ${esc(x.br)} يقدر يدّي ${fm(x.free)} بس، و${x.n === 2 ? "فرعين" : x.n + " فروع"} طالبين منه ${fm(x.q)}</div>`).join("") || '<span class="mute small">على المعدل</span>'}</td></tr>`).join("")}</tbody></table>${more(L.length)}` : none;
   }
   const L = (C.by[UI.br] || []).filter(l => named(l) && hit(l));
-  return L.length ? `<table class="L"><thead><tr><th style="width:24%">الصنف</th><th>رصيده</th><th>المعدل</th><th>طلب</th><th>الفرق</th><th style="width:24%">السبب</th><th style="width:27%">التحويل</th></tr></thead><tbody>${L.slice(0, UI.max).map(l => { const d = l.q - l.e; return `<tr>${nameTd(l)}<td data-l="رصيده" class="n">${l.w ? "-" : fm(l.s)}${l.r ? `<div class="small mute">+${fm(l.r)} في الطريق</div>` : ""}</td><td data-l="المعدل" class="n">${l.w ? "-" : fm(l.e)}</td><td data-l="طلب"><b class="big n">${fm(l.q)}</b></td><td data-l="الفرق" class="n ${!l.w && d > 0 ? "up" : ""}">${l.w || !d ? "-" : (d > 0 ? "+" : "−") + fm(Math.abs(d))}</td><td class="w" data-l="السبب">${esc(l.y) || '<span class="mute">-</span>'}</td><td class="w" data-l="التحويل">${trTag(l) || '<span class="mute">-</span>'}</td></tr>`; }).join("")}</tbody></table>${more(L.length)}` : none;
+  return L.length ? `<table class="L"><thead><tr><th style="width:24%">الصنف</th><th>رصيده</th><th>المعدل</th><th>طلب</th><th>الفرق</th><th style="width:24%">السبب</th><th style="width:27%">التحويل</th></tr></thead><tbody>${L.slice(0, UI.max).map(l => { const d = l.q - l.e; return `<tr>${nameTd(l)}<td data-l="رصيده" class="n">${l.w ? "-" : fm(l.s)}${l.r ? `<div class="small mute">+${fm(l.r)} في الطريق</div>` : ""}</td><td data-l="المعدل" class="n">${l.w ? "-" : fm(l.e)}</td><td data-l="طلب"><b class="big n">${fm(l.q)}</b></td><td data-l="الفرق" class="n ${!l.w && d > 0 ? "up" : ""}">${l.w || !d ? "-" : (d > 0 ? "+" : "−") + fm(Math.abs(d))}</td><td class="w" data-l="السبب">${l.z ? '<span class="tag t-bad">شاله الصيدلي</span>' : esc(l.y) || '<span class="mute">-</span>'}</td><td class="w" data-l="التحويل">${trTag(l) || '<span class="mute">-</span>'}</td></tr>`; }).join("")}</tbody></table>${more(L.length)}` : none;
 }
 function allH() {
   const by = b => O.filter(o => o.br === b), sent = BRS.filter(b => by(b).length), open = UI.st === "open", own = UI.br ? by(UI.br).sort((a, b) => b.at - a.at) : [];
@@ -64,7 +64,7 @@ async function excel() {
   const strip = l => { const t = trText(l); return t ? t[1].replace(/&amp;/g, "&") : ""; };
   wb.Workbook = { Views: [{ RTL: true }] };
   if (!UI.br) add("الكل", [["الكود", "الصنف", "الفئة", ...BRS, "المجموع"], ...C.items.filter(g => named(g) && Object.values(g.b).some(hit)).map(g => [g.c || "جديد", g.n + (g.x ? " " + g.x : ""), g.k, ...BRS.map(b => g.b[b] ? g.b[b].q : ""), g.q])]);
-  for (const b of UI.br ? [UI.br] : BRS) if (C.by[b]) add(b, [["الكود", "الصنف", "الفئة", "رصيده", "في الطريق", "المعدل", "طلب", "الفرق", "السبب", "التحويل"], ...C.by[b].filter(l => named(l) && hit(l)).map(l => [l.c || "جديد", l.n + (l.x ? " " + l.x : ""), l.k, l.w ? "" : l.s, l.r || "", l.w ? "" : l.e, l.q, l.w ? "" : l.q - l.e, l.y || "", strip(l)])]);
+  for (const b of UI.br ? [UI.br] : BRS) if (C.by[b]) add(b, [["الكود", "الصنف", "الفئة", "رصيده", "في الطريق", "المعدل", "طلب", "الفرق", "السبب", "التحويل"], ...C.by[b].filter(l => named(l) && hit(l)).map(l => [l.c || "جديد", l.n + (l.x ? " " + l.x : ""), l.k, l.w ? "" : l.s, l.r || "", l.w ? "" : l.e, l.q, l.w ? "" : l.q - l.e, l.z ? "شاله الصيدلي" : l.y || "", strip(l)])]);
   X.writeFile(wb, `طلبيات-الفروع-${when(Date.now()).slice(0, 10)}.xlsx`);
 }
 
