@@ -57,7 +57,7 @@ const shown = () => { const q = nrm(UI.q).split(" ").filter(Boolean); return sor
 // ---------- drawing ----------
 const badge = r => r.w ? "" : r.q > r.need ? ` <span class="tag t-bad">زيادة ${fm(r.q - r.need)}</span>` : r.q < target(r) ? ' <span class="tag t-inf">أقل من المعدل</span>' : "";
 // ready answers for the reason (owner, 2027-01-02): one press fills the box, and the pharmacist can still write his own
-const WHYS = { up: ["الطلب عليه زاد", "زبون ثابت بياخده", "كان خلصان، فمعدله طالع قليل", "موسمه داخل"], w: ["بيتسأل عليه كتير", "زبون ثابت محتاجه", "دكتور قريب بيكتبه", "بديل لصنف ناقص"] };
+const WHYS = { up: ["الطلب عليه زاد", "زبون ثابت بياخده", "كان خلصان فترة", "موسمه داخل"], w: ["بيتسأل عليه كتير", "زبون ثابت محتاجه", "دكتور قريب بيكتبه", "بديل لصنف ناقص"] };
 const readyH = (L, now, k) => `<div class="rdy">${L.map(t => `<button type="button" class="chip" data-a="why" data-k="${k}" data-t="${t}" aria-pressed="${t === now}">${t}</button>`).join("")}</div>`;
 const whysH = (r, k) => { const L = WHYS[r.w ? "w" : "up"], y = String(r.why || "").trim(); return !y || L.includes(y) ? readyH(L, y, k) : ""; };   // gone once he writes his own
 const askH = (r, k) => badge(r) + (r.q > 0 && (r.w || r.q > r.need) ? `<input class="why ${UI.bad && needWhy(r) ? "miss" : ""}" data-why="${k}" maxlength="300" value="${esc(r.why)}" placeholder="${r.w ? "ليه محتاجه؟" : "اكتب سبب الزيادة"} (لازم)" aria-label="السبب">${whysH(r, k)}` : "");
