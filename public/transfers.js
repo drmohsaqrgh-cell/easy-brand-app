@@ -39,6 +39,7 @@ const DEMO = {
     const d = { text: String(text || "").trim(), byName: byName || "", at: Date.now() };
     if (o.urgLimit > 0) d.urgLimit = Math.min(500, Math.floor(+o.urgLimit));
     if (o.clnLimit > 0) d.clnLimit = Math.min(1000, Math.floor(+o.clnLimit));
+    if (o.ageDays > 0) d.ageDays = Math.min(60, Math.floor(+o.ageDays));
     try { localStorage.setItem(DBK, JSON.stringify(d)); } catch (e) {}
     dispatchEvent(new Event("eb_tr_b"));
   },
@@ -106,6 +107,7 @@ const LIVE = {
     const d = { text: String(text || "").trim().slice(0, 600), by: u.uid, byName: String(byName || "").slice(0, 80), at: fs.serverTimestamp() };
     if (o.urgLimit > 0) d.urgLimit = Math.min(500, Math.floor(+o.urgLimit));
     if (o.clnLimit > 0) d.clnLimit = Math.min(1000, Math.floor(+o.clnLimit));
+    if (o.ageDays > 0) d.ageDays = Math.min(60, Math.floor(+o.ageDays));
     await fs.setDoc(bDoc(), d);
   },
 };

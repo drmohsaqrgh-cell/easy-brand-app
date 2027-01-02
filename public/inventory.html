@@ -240,6 +240,7 @@ body:has(.tb-inst-f) .xbar{bottom:calc(108px + env(safe-area-inset-bottom))}
 .tb-alert>div:first-child{flex:1 1 320px;min-width:0}
 .tb-alert.red{background:light-dark(#fdecea,#351816);border-color:light-dark(#f5b7b1,#7a2e28);color:light-dark(#9b2c1e,#ffb4ab)}
 .tb-alert.amb{background:light-dark(#fff7e0,#33270d);border-color:light-dark(#f3d36b,#7a5c14);color:light-dark(#8a5a00,#ffd97d)}
+.tb-alert.org{background:light-dark(#fff7ed,#331c0b);border-color:light-dark(#fed7aa,#7c3a12);color:light-dark(#9a3412,#fdba74)}
 .tb-alert>div>b{display:block;font-size:14px;line-height:1.35}
 .tb-alert small{display:block;font-size:12px;opacity:.92;line-height:1.5;margin-top:2px}
 .tb-alert small b{display:inline;font-size:inherit}
@@ -305,6 +306,7 @@ body:has(.tb-inst-f) .xbar{bottom:calc(108px + env(safe-area-inset-bottom))}
 .urg-need{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:light-dark(#fff3e0,#3b260c);color:light-dark(#b45309,#fdba74);border:1px solid light-dark(#fcd34d,#92400e)}
 .urg-need.zero{background:light-dark(#fdecea,#3f1b18);color:light-dark(#b3402c,#fca5a5);border-color:light-dark(#f5b7b1,#991b1b)}
 .urg-need.ok{background:light-dark(#e6f4ea,#143022);color:light-dark(#166534,#86efac);border-color:light-dark(#a7f3d0,#1f5c3e)}
+.urg-need.last{background:light-dark(#fef9c3,#3a2d08);color:light-dark(#854d0e,#fde047);border-color:light-dark(#fde047,#713f12)}
 .urg-sub{background:light-dark(#f8fafc,#111d1a)}
 .urg-sub.urg-sub-z{background:light-dark(#fff5f4,#2e1714)}
 .urg-sub td{border-top:1px dashed color-mix(in srgb,var(--line) 85%,transparent);padding-top:7px;padding-bottom:7px}
@@ -1181,7 +1183,7 @@ function render() {
   if (ONLY) {
     const ck = `${DATA_VER}|${TR_VER}|${INC_VER}|${view}|${URG_DAYS}|${Q.q}|${Q.cat}`;
     if (_tabCntCache.k !== ck) {
-      _tabCntCache = {k: ck, tc: transLiveCount(), uc: LIVE_RS ? urgentRows().filter(r => r.pri < 2 && !r.doneForBranches).length : null};
+      _tabCntCache = {k: ck, tc: transLiveCount(), uc: LIVE_RS ? urgentRows().filter(r => !r.doneForBranches).length : null};
     }
     const trkCnt = trTrackOpen(), waitCnt = trWaiting(), audCnt = audPendingCount();
     secs.splice(0, secs.length,
@@ -1375,8 +1377,8 @@ function render() {
   if ($('tb_inst_x')) $('tb_inst_x').onclick = () => { TR_UI.inst = false; render(); };
   $('body').querySelectorAll('[data-tb-ban]').forEach(b => b.onclick = () => { const f = b.dataset.tbBan || 'tb_ban_txt'; TR_UI.banEd = true; render(); setTimeout(() => { const el = $(f); if (el) { el.focus(); el.select && el.select(); } }, 20); });
   if ($('tb_ban_x')) $('tb_ban_x').onclick = () => { TR_UI.banEd = false; render(); };
-  if ($('tb_ban_save')) $('tb_ban_save').onclick = async () => { $('tb_ban_save').disabled = true; await trSaveBanner(($('tb_ban_txt') || {}).value || '', ($('tb_urg_lim') || {}).value, ($('tb_cln_lim') || {}).value); };
-  if ($('tb_ban_clr')) $('tb_ban_clr').onclick = async () => { $('tb_ban_clr').disabled = true; await trSaveBanner('', ($('tb_urg_lim') || {}).value, ($('tb_cln_lim') || {}).value); };
+  if ($('tb_ban_save')) $('tb_ban_save').onclick = async () => { $('tb_ban_save').disabled = true; await trSaveBanner(($('tb_ban_txt') || {}).value || '', ($('tb_urg_lim') || {}).value, ($('tb_cln_lim') || {}).value, ($('tb_age_lim') || {}).value); };
+  if ($('tb_ban_clr')) $('tb_ban_clr').onclick = async () => { $('tb_ban_clr').disabled = true; await trSaveBanner('', ($('tb_urg_lim') || {}).value, ($('tb_cln_lim') || {}).value, ($('tb_age_lim') || {}).value); };
   if ($('tb_clean_open')) $('tb_clean_open').onclick = () => { TR_UI.clean = {rej: true, done: true, part: false}; render(); };
   $('body').querySelectorAll('[data-clean-x]').forEach(b => b.onclick = () => { TR_UI.clean = false; render(); });
   $('body').querySelectorAll('[data-cln-k]').forEach(cb => cb.onchange = () => {
@@ -2002,11 +2004,12 @@ function urgentRows() {   // -> [{b, i, sold, st, mo, mn, covDays, covM, need1m,
       if (mo > 0) need1m = Math.max(0, Math.ceil(mo - st));
       else if (st <= 0) need1m = Math.max(1, Math.ceil(sold));
       else if (mn > 0 && st < mn) need1m = Math.max(1, Math.ceil(mn - st));
-      else if (st <= 1) need1m = Math.max(1, Math.ceil(sold));
       if (st <= 0) need1m = Math.max(need1m, Math.max(1, Math.ceil(sold)));
-      let pri = 2;
+      let pri = -1, lastBox = false;
       if (st <= 0) pri = 0;
       else if (need1m > 0 || (mn > 0 && st < mn)) pri = 1;
+      else if (st <= 1) { pri = 2; lastBox = true; }
+      else continue; // skip items covering 1+ month with stock > 1
       const allFrom = branchOpts(i, b).filter(o => o.st > 0);
       const from = allFrom.filter(o => Math.floor(o.st) >= 2);
       const low = allFrom.filter(o => Math.floor(o.st) < 2);
@@ -2020,8 +2023,8 @@ function urgentRows() {   // -> [{b, i, sold, st, mo, mn, covDays, covM, need1m,
       const openFrom = actBrs ? from.filter(o => !actBrs.has(o.b)) : from;
       const cand = rejBrs && openFrom.some(o => !rejBrs.has(o.b)) ? openFrom.filter(o => !rejBrs.has(o.b)) : openFrom;
       const doneForBranches = ordered && (need1m <= 0 || remNeed <= 0 || cand.length === 0);
-      const ask = remNeed > 0 ? remNeed : (need1m > 0 ? need1m : Math.max(1, Math.ceil(sold)));
-      rows.push({b, i, sold, st, mo, mn, covDays, covM, need1m, remNeed, pri, zero: pri === 0, from, openFrom, cand, low, ask, req, ordered, doneForBranches, rejs});
+      const ask = remNeed > 0 ? remNeed : (need1m > 0 ? need1m : (lastBox ? 1 : Math.max(1, Math.ceil(sold))));
+      rows.push({b, i, sold, st, mo, mn, covDays, covM, need1m, remNeed, pri, lastBox, zero: pri === 0, from, openFrom, cand, low, ask, req, ordered, doneForBranches, rejs});
     }
   }
   return rows.sort((x, y) => (x.pri - y.pri) || (y.sold - x.sold) || (x.st - y.st));
@@ -2048,15 +2051,16 @@ function rUrgent() {
   const stRows = allRows.filter(r => matchSt(r, stMode));
   const cZero = stRows.filter(r => r.pri === 0).length;
   const cLow = stRows.filter(r => r.pri === 1).length;
-  const cOk = stRows.filter(r => r.pri === 2).length;
-  const rows = URG_UI.pri === 'all' ? stRows : stRows.filter(r => r.pri === (URG_UI.pri === 'zero' ? 0 : URG_UI.pri === 'low' ? 1 : 2));
+  const cLast = stRows.filter(r => r.pri === 2).length;
+  const curPri = ['all', 'zero', 'low', 'last'].includes(URG_UI.pri) ? URG_UI.pri : 'all';
+  const rows = curPri === 'all' ? stRows : stRows.filter(r => r.pri === (curPri === 'zero' ? 0 : curPri === 'low' ? 1 : 2));
   const canAsk = r => ONLY && !all && trMe() && trCan(r.b) && r.from.length > 0;
   const anyAsk = rows.some(r => canAsk(r) || (ONLY && !all && r.ordered));
   const safeQ = (ask, st) => Math.min(ask, Math.max(1, Math.floor(st) - 1));
   const urgSplitLegs = (r, baseDk, isExtra) => {
     const pool = isExtra ? r.openFrom : (r.cand.length ? r.cand : r.openFrom);
     if (!pool.length) return [];
-    const target = isExtra ? Math.max(1, r.remNeed || Math.ceil(r.sold)) : (r.need1m > 0 ? r.remNeed : Math.max(1, Math.ceil(r.sold)));
+    const target = isExtra ? Math.max(1, r.remNeed || (r.lastBox ? 1 : Math.ceil(r.sold))) : (r.need1m > 0 ? r.remNeed : (r.lastBox ? 1 : Math.max(1, Math.ceil(r.sold))));
     // Respect manual branch pick on primary row by placing it first in cascade
     const d0 = TR_ASK[baseDk];
     let orderedPool = pool.slice();
@@ -2089,10 +2093,10 @@ function rUrgent() {
       <button type="button" class="tb-pill" data-urgs="all" aria-pressed="${stMode === 'all'}">الكل <b>${fm(allRows.length)}</b></button>
     </div></div>
     <div class="urg-flt-row"><div class="tb-pills" role="group" aria-label="الأولوية">
-      <button type="button" class="tb-pill" data-urgp="all" aria-pressed="${URG_UI.pri === 'all'}">كل الأولويات <b>${fm(stRows.length)}</b></button>
-      <button type="button" class="tb-pill" data-urgp="zero" aria-pressed="${URG_UI.pri === 'zero'}" style="--pc:#b3402c">🔴 نفد <b>${fm(cZero)}</b></button>
-      <button type="button" class="tb-pill" data-urgp="low" aria-pressed="${URG_UI.pri === 'low'}" style="--pc:#c2410c">🟠 محتاج لشهر <b>${fm(cLow)}</b></button>
-      <button type="button" class="tb-pill" data-urgp="ok" aria-pressed="${URG_UI.pri === 'ok'}" style="--pc:#15803d">🟢 يكفي شهر+ <b>${fm(cOk)}</b></button>
+      <button type="button" class="tb-pill" data-urgp="all" aria-pressed="${curPri === 'all'}">الكل <b>${fm(stRows.length)}</b></button>
+      <button type="button" class="tb-pill" data-urgp="zero" aria-pressed="${curPri === 'zero'}" style="--pc:#b3402c">🔴 نفد <b>${fm(cZero)}</b></button>
+      <button type="button" class="tb-pill" data-urgp="low" aria-pressed="${curPri === 'low'}" style="--pc:#c2410c">🟠 محتاج لشهر <b>${fm(cLow)}</b></button>
+      <button type="button" class="tb-pill" data-urgp="last" aria-pressed="${curPri === 'last'}" style="--pc:#a16207">🟡 آخر علبة (رصيد 1) <b>${fm(cLast)}</b></button>
     </div></div>
   </div>`;
   const statNeedCell = r => {
@@ -2101,24 +2105,21 @@ function rUrgent() {
       : `<span class="urg-st-val">رصيد <b class="num">${fq(r.st)}</b></span>`;
     const needPart = r.need1m > 0
       ? `<span class="urg-need${r.zero ? ' zero' : ''}">محتاج <b class="num">${fm(r.need1m)}</b> لشهر</span>`
-      : (() => {
-          const covLbl = r.mo > 0 ? (r.covM >= 12 ? '+12 شهر' : `${fq(Math.round(r.covM * 10) / 10)} شهر`) : '';
-          return `<span class="urg-need ok">✓ ${covLbl ? `يكفي ${covLbl}` : 'متوفر'} · غير محتاج</span>`;
-        })();
+      : '<span class="urg-need last">🟡 آخر علبة · احتياطي 1</span>';
     const daysHint = r.pri === 1 && r.mo > 0 && isFinite(r.covDays) ? ` · يكفي ~${fm(Math.max(1, Math.round(r.covDays)))} يوم` : '';
     const moTxt = r.mo > 0 ? `بيع <b class="num">${fq(r.mo)}</b>/شهر` : 'بدون معدل شهري';
     return `<div class="urg-st-top">${stPart}${needPart}</div><div class="urg-st-sub">بعت <b class="num">${fq(r.sold)}</b> · ${moTxt}${daysHint}</div>`;
   };
   const emptyBox = () => {
     if (!allRows.length) {
-      return `<div class="empty">لا توجد أصناف بِيعت ${all ? 'في الصيدليات' : 'في صيدلية ' + esc(view)} خلال ${URG_LBL[URG_DAYS]}.${URG_DAYS === '1' ? '<div class="urg-empty-act"><button type="button" class="b2 sm" data-urg-yest>📅 عرض مبيعات أمس فقط</button></div>' : ''}</div>`;
+      return `<div class="empty">لا توجد أصناف ناقصة أو محتاجة لشهر من مبيعات ${all ? 'الصيدليات' : 'صيدلية ' + esc(view)} خلال ${URG_LBL[URG_DAYS]}.${URG_DAYS === '1' ? '<div class="urg-empty-act"><button type="button" class="b2 sm" data-urg-yest>📅 عرض مبيعات أمس فقط</button></div>' : ''}</div>`;
     }
     if (stMode === 'avail' && !cAvail) {
       return `<div class="empty"><b>✓ ممتاز!</b> لا توجد أصناف متبقية للطلب من الفروع في فترة (${URG_LBL[URG_DAYS]}).<div class="urg-empty-act">${cOrd ? `<button type="button" class="b2 sm gh" data-urgs="ordered">عرض المطلوب / في الطريق (${fm(cOrd)})</button>` : ''}${cUnav ? `<button type="button" class="b2 sm gh" data-urgs="unavail">غير المتاح بالفروع (${fm(cUnav)})</button>` : ''}<button type="button" class="b2 sm gh" data-urgs="all">عرض الكل (${fm(allRows.length)})</button></div></div>`;
     }
-    return `<div class="empty">لا توجد أصناف مطابقة للفلاتر المختارة.<div class="urg-empty-act"><button type="button" class="b2 sm gh" data-urgp="all">عرض كل الأولويات</button><button type="button" class="b2 sm gh" data-urgs="all">عرض كل الحالات</button></div></div>`;
+    return `<div class="empty">لا توجد أصناف مطابقة للفلاتر المختارة.<div class="urg-empty-act"><button type="button" class="b2 sm gh" data-urgp="all">عرض الكل</button><button type="button" class="b2 sm gh" data-urgs="all">عرض كل الحالات</button></div></div>`;
   };
-  return tools({raw: sel}, extraBar) + `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h2 style="margin:0">راجع مبيعاتك · ${URG_LBL[URG_DAYS]} <small class="mute">${fm(rows.length)} صنف${cZero ? ` · <span style="color:var(--bad)">${fm(cZero)} نفد</span>` : ''}${cLow ? ` · <span style="color:var(--warnt)">${fm(cLow)} محتاج لشهر</span>` : ''}</small></h2><small class="mute">حتى <span class="num">${esc(LIVE_T)}</span></small></div>
+  return tools({raw: sel}, extraBar) + `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h2 style="margin:0">راجع مبيعاتك · ${URG_LBL[URG_DAYS]} <small class="mute">${fm(rows.length)} صنف${cZero ? ` · <span style="color:var(--bad)">${fm(cZero)} نفد</span>` : ''}${cLow ? ` · <span style="color:var(--warnt)">${fm(cLow)} محتاج لشهر</span>` : ''}${cLast ? ` · <span style="color:#a16207">${fm(cLast)} آخر علبة</span>` : ''}</small></h2><small class="mute">حتى <span class="num">${esc(LIVE_T)}</span></small></div>
    ${rows.length ? `<div class="scroll"><table class="stack tb-tbl tb-rev urg-tbl"><thead><tr>${anyAsk ? '<th>طلب</th><th class="n">الكمية</th>' : ''}<th>متوفر عند / حالة الطلب</th><th>حالتك والاحتياج (${URG_LBL[URG_DAYS]})</th>${all ? '<th>الفرع</th>' : ''}<th class="tb-it-th">الصنف</th></tr></thead><tbody>
    ${lim('urg', rows).map(r => {
      const dk = 'u_' + r.b + '_' + r.i, ok = canAsk(r), isExtra = !!URG_EXTRA[dk];
@@ -3776,8 +3777,16 @@ const trBanDismiss = () => {
 };
 const trUrgLim = () => Math.max(1, Math.min(500, Math.floor(+(TR_BAN && TR_BAN.urgLimit)) || 20));
 const trClnLim = () => Math.max(1, Math.min(1000, Math.floor(+(TR_BAN && TR_BAN.clnLimit)) || 70));
+const trAgeDays = () => Math.max(1, Math.min(60, Math.floor(+(TR_BAN && TR_BAN.ageDays)) || 3));
+const trDaysAr = d => d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? `${fm(d)} أيام` : `${fm(d)} يومًا`;
 let NE_MAP = new Map(), NE_LOADED = false;
 const neFmtYm = ym => { const [y, m] = String(ym || '').split('-'); return (y && m) ? `${m}/${y}` : String(ym || ''); };
+const neMonthsLeft = ym => {
+  const [y, m] = String(ym || '').split('-').map(Number);
+  if (!y || !m) return 999;
+  const now = new Date();
+  return (y - now.getFullYear()) * 12 + (m - (now.getMonth() + 1));
+};
 function neIndex(rows) {
   const m = new Map();
   for (const r of rows || []) {
@@ -3791,8 +3800,10 @@ function neIndex(rows) {
 }
 function neInfo(br, code) {
   if (!br || !code) return null;
-  const list = NE_MAP.get(br + '|' + String(code));
-  if (!list || !list.length) return null;
+  const raw = NE_MAP.get(br + '|' + String(code));
+  if (!raw || !raw.length) return null;
+  const list = raw.filter(x => neMonthsLeft(x.exp) <= 6);
+  if (!list.length) return null;
   const totQty = Math.round(list.reduce((a, x) => a + x.qty, 0) * 100) / 100;
   const minExp = list[0].exp;
   const summary = list.map(x => `${neFmtYm(x.exp)} (${fq(x.qty)})`).join('، ');
@@ -3870,8 +3881,9 @@ function tbStShow(btn, pin) {
   const x = it(idx), row = stockRow(idx), BN = D.branches;
   const fromB = btn.dataset.stfrom || '', toB = btn.dataset.stto || '';
   const list = BN.map((b, j) => {
-    const st = row ? row[1][j] || 0 : 0, mo = row ? row[2][j] || 0 : 0, extra = st - Math.max(1, mo * SURPLUS_MONTHS);
-    return {b, st, mo, extra, surplus: Math.floor(st) >= 2 && extra > 0};
+    const st = row ? row[1][j] || 0 : 0, mo = row ? row[2][j] || 0 : 0;
+    const req1m = mo * SURPLUS_MONTHS, extra = st - Math.max(1, req1m), diff = st - req1m;
+    return {b, st, mo, extra, diff, surplus: Math.floor(st) >= 2 && extra > 0};
   }).sort((a, b) => brRank(a.b) - brRank(b.b));
   const tot = list.reduce((a, o) => a + o.st, 0);
   pop.classList.remove('md-ok', 'md-warn', 'md-bad');
@@ -3879,12 +3891,18 @@ function tbStShow(btn, pin) {
     <table><thead><tr><th>الفرع</th><th class="n">الرصيد</th><th class="n">بيع/شهر</th><th class="n">الفائض</th></tr></thead><tbody>
     ${list.map(o => {
       const isSup = o.b === toB, role = o.b === fromB ? '<span class="stp-role ask">الطالب</span>' : '';
+      const def = o.diff < -0.005 ? Math.abs(o.diff) : 0;
+      const surCell = o.surplus
+        ? `<span class="stp-sur">★ +<span class="num">${fq(o.extra)}</span></span>`
+        : o.st <= 0
+          ? (def > 0 ? `<span class="small" style="color:var(--badt);font-weight:700">نفد (<span class="num">−${fq(def)}</span>)</span>` : '<span class="small" style="color:var(--badt)">نفد</span> <span class="mute">· —</span>')
+          : (def > 0 ? `<span class="num" style="color:var(--badt);font-weight:700">−${fq(def)}</span>` : '<span class="mute">—</span>');
       return `<tr${isSup ? ` class="stp-sup" style="--rc:${brCol(o.b)}"` : ''}><td><i class="tb-dot" style="background:${brCol(o.b)};margin-inline-end:5px;vertical-align:middle"></i><b>${esc(o.b)}</b>${role}</td>
         <td class="n"><b class="num" style="color:${o.st > 0 ? 'var(--okt)' : 'var(--badt)'}">${fq(o.st)}</b></td>
         <td class="n mute"><span class="num">${fq(o.mo)}</span></td>
-        <td class="n">${o.surplus ? `<span class="stp-sur">★ +<span class="num">${fq(o.extra)}</span></span>` : o.st <= 0 ? '<span class="small" style="color:var(--badt)">نفد</span>' : '<span class="mute">—</span>'}</td></tr>`;
+        <td class="n">${surCell}</td></tr>`;
     }).join('')}</tbody></table>
-    <div class="stp-ft"><span>★ الفائض = فوق بيع شهر (مع إبقاء علبة على الأقل)</span>${LIVE_T ? `<span>محدّث <span class="num">${esc(LIVE_T.slice(11) || LIVE_T)}</span></span>` : ''}</div>`;
+    <div class="stp-ft"><span>★ فائض فوق بيع شهر · السالب = احتياج الفرع لشهر</span>${LIVE_T ? `<span>محدّث <span class="num">${esc(LIVE_T.slice(11) || LIVE_T)}</span></span>` : ''}</div>`;
   tbPopPlace(btn, pop, pin);
 }
 function tbMdShow(btn, pin) {
@@ -4341,24 +4359,40 @@ function rReq() {
     h += `<div class="tb-cfg-row"><button type="button" class="b2 gh sm" data-tb-ban="tb_ban_txt">⚙ الإعلام والحدود</button></div>`;
   }
 
-  // Smart urgent pending (>=urgLim) & heavy cleanup (>=clnLim) banners with dynamic live counts
-  const urgLim = trUrgLim(), clnLim = trClnLim();
+  // Smart urgent pending (>=urgLim), overdue pending (>=ageDays) & heavy cleanup (>=clnLim) banners
+  const urgLim = trUrgLim(), clnLim = trClnLim(), ageDays = trAgeDays();
   if (!all) {
-    const urgM = new Map(), clnM = new Map();
+    const urgM = new Map(), clnM = new Map(), ageM = new Map();
+    const nowMs = Date.now(), ageMs = ageDays * 86400000;
     for (const r of TR) {
       const est = trEff(r).status;
-      if (r.to === view && est === 'pending') urgM.set(r.from, (urgM.get(r.from) || 0) + 1);
+      if (r.to === view && est === 'pending') {
+        urgM.set(r.from, (urgM.get(r.from) || 0) + 1);
+        if (r.at && (nowMs - r.at) >= ageMs) {
+          const cur = ageM.get(r.from) || {n: 0, oldAt: r.at};
+          cur.n++; if (r.at < cur.oldAt) cur.oldAt = r.at;
+          ageM.set(r.from, cur);
+        }
+      }
       if (r.from === view && ['pending', 'approved', 'rejected'].includes(est)) {
         const s = clnM.get(r.to) || {t: 0, d: 0}; s.t++; if (trCleanable(r)) s.d++; clnM.set(r.to, s);
       }
     }
     const urgs = [...urgM.entries()].filter(([, n]) => n >= urgLim).sort((a, b) => b[1] - a[1]);
+    const ages = [...ageM.entries()].map(([b, s]) => [b, {n: s.n, maxDays: Math.max(ageDays, Math.floor((nowMs - s.oldAt) / 86400000))}]).sort((a, b) => b[1].maxDays - a[1].maxDays || b[1].n - a[1].n);
     const clns = [...clnM.entries()].filter(([, s]) => s.t >= clnLim).sort((a, b) => b[1].t - a[1].t);
     if (urgs.length) {
       const urgTxt = urgs.length === 1
         ? `وصل فرع <b>${esc(brLbl(urgs[0][0]))}</b> إلى <b>${fm(urgs[0][1])}</b> صنفًا قيد الانتظار (الحد: ${fm(urgLim)}) — اضغط للانتقال مباشرة:`
         : `تخطّت <b>${fm(urgs.length)}</b> فروع الحد (${fm(urgLim)} صنفًا) بإجمالي <b>${fm(urgs.reduce((a, x) => a + x[1], 0))}</b> صنفًا قيد الانتظار — اضغط للانتقال مباشرة:`;
       h += `<div class="tb-alert red"><div><b>⚠ تنبيه هام: يرجى التعجيل في تنفيذ الطلبات المعلقة!</b><small>${urgTxt}</small></div><div class="tb-apills">${urgs.map(([b, n]) => `<button type="button" class="tb-apill" data-jump-urg="${esc(b)}"><i class="tb-dot" style="background:${brCol(b)}"></i>${esc(brLbl(b))} <span class="rs rs-rejected">${fm(n)} صنف</span></button>`).join('')}${canEditBan ? '<button type="button" class="tb-apill" data-tb-ban="tb_urg_lim" title="تغيير حد تنبيه الاستعجال">⚙ تعديل الحد</button>' : ''}</div></div>`;
+    }
+    if (ages.length) {
+      const totAge = ages.reduce((a, x) => a + x[1].n, 0);
+      const ageTxt = ages.length === 1
+        ? `لدى فرع <b>${esc(brLbl(ages[0][0]))}</b> عدد <b>${fm(ages[0][1].n)}</b> طلب قيد الانتظار مرّ عليه ${trDaysAr(ageDays)} فأكثر (أقدمها منذ <b>${trDaysAr(ages[0][1].maxDays)}</b>) — اضغط للانتقال مباشرة:`
+        : `لدى <b>${fm(ages.length)}</b> فروع إجمالي <b>${fm(totAge)}</b> طلب قيد الانتظار تجاوز <b>${trDaysAr(ageDays)}</b> — اضغط للانتقال مباشرة:`;
+      h += `<div class="tb-alert org"><div><b>⏰ تنبيه تأخير: طلبات معلّقة مرّ عليها ${trDaysAr(ageDays)} فأكثر!</b><small>${ageTxt}</small></div><div class="tb-apills">${ages.map(([b, s]) => `<button type="button" class="tb-apill" data-jump-urg="${esc(b)}"><i class="tb-dot" style="background:${brCol(b)}"></i>${esc(brLbl(b))} <span class="rs rs-rejected">${fm(s.n)} صنف</span> <span class="small mute">أقدمها ${trDaysAr(s.maxDays)}</span></button>`).join('')}${canEditBan ? '<button type="button" class="tb-apill" data-tb-ban="tb_age_lim" title="تغيير مدة تنبيه التأخير بالأيام">⚙ تعديل المدة</button>' : ''}</div></div>`;
     }
     if (clns.length) {
       const clnTxt = clns.length === 1
@@ -4446,8 +4480,9 @@ function rReq() {
   if (TR_UI.banEd) h += `<div class="tb-mod" data-tb-bg><div class="tb-mp"><h3><span>⚙ الإعلام وحدود التنبيهات</span><button type="button" class="b2 gh sm" id="tb_ban_x">إغلاق</button></h3>
     <p class="note">أي نص تكتبه هنا يظهر فورًا في أعلى شاشة التحويلات لجميع الفروع. اتركه فارغًا أو اضغط «مسح الإعلام» لإخفاء الشريط.</p>
     <textarea id="tb_ban_txt" rows="3" maxlength="600" placeholder="اكتب إعلامًا أو تنبيهًا للفروع..." style="width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(banTxt)}</textarea>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:12px">
       <label class="small mute">حد تنبيه الاستعجال للراسل (صنف معلّق)<input type="number" id="tb_urg_lim" min="1" max="500" step="1" inputmode="numeric" value="${urgLim}" style="display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;font-weight:700;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></label>
+      <label class="small mute">حد تأخير الطلب المعلّق للراسل (أيام)<input type="number" id="tb_age_lim" min="1" max="60" step="1" inputmode="numeric" value="${ageDays}" style="display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;font-weight:700;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></label>
       <label class="small mute">حد تنبيه التنظيف للطالب (صنف نشط)<input type="number" id="tb_cln_lim" min="1" max="1000" step="1" inputmode="numeric" value="${clnLim}" style="display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;font-weight:700;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></label>
     </div>
     <div class="act"><button type="button" class="b2" id="tb_ban_save">حفظ ونشر للجميع</button><button type="button" class="b2 no" id="tb_ban_clr">مسح الإعلام</button></div></div></div>`;
@@ -4479,13 +4514,14 @@ function tbFabSync() {
   fab.classList.toggle('on', r.bottom < 80);
 }
 
-async function trSaveBanner(txt, urgV, clnV) {
+async function trSaveBanner(txt, urgV, clnV, ageV) {
   const urgLimit = Math.max(1, Math.min(500, Math.floor(+urgV) || trUrgLim()));
   const clnLimit = Math.max(1, Math.min(1000, Math.floor(+clnV) || trClnLim()));
+  const ageDays = Math.max(1, Math.min(60, Math.floor(+ageV) || trAgeDays()));
   try {
-    await EB_TR.saveBanner(txt, String(SESS.name || '').slice(0, 80), {urgLimit, clnLimit});
+    await EB_TR.saveBanner(txt, String(SESS.name || '').slice(0, 80), {urgLimit, clnLimit, ageDays});
     TR_UI.banEd = false; TR_UI.infoOff = {};
-    toast(String(txt || '').trim() ? `تم حفظ الإعلام وحدود التنبيهات (${fm(urgLimit)} / ${fm(clnLimit)}).` : `تم مسح الإعلام وحفظ حدود التنبيهات (${fm(urgLimit)} / ${fm(clnLimit)}).`);
+    toast(String(txt || '').trim() ? `تم حفظ الإعلام وحدود التنبيهات (${fm(urgLimit)} صنف / ${trDaysAr(ageDays)} / ${fm(clnLimit)}).` : `تم مسح الإعلام وحفظ حدود التنبيهات (${fm(urgLimit)} صنف / ${trDaysAr(ageDays)} / ${fm(clnLimit)}).`);
   } catch (e) { toast('تعذّر الحفظ. تأكد من الصلاحية أو الاتصال.'); }
   render();
 }
@@ -5244,7 +5280,7 @@ function sheetsFor() {
     add('الرواكد والإرجاع', head, rows);
   } else if (sec === 'urgent') {
     add('راجع مبيعاتك', ['الفرع', 'كود الصنف', 'الصنف', 'التصنيف', 'البيع (' + URG_LBL[URG_DAYS] + ')', 'الرصيد الآن', 'بيع شهري', 'الاحتياج لشهر', 'الأولوية', 'حالة الطلب', 'متوفر عند'],
-      urgentRows().map(r => [r.b, ...I3(r.i), r.sold, r.st, r.mo || 0, r.need1m || 0, r.pri === 0 ? 'نفد' : r.pri === 1 ? 'محتاج لشهر' : 'يكفي شهر+ (غير محتاج)',
+      urgentRows().map(r => [r.b, ...I3(r.i), r.sold, r.st, r.mo || 0, r.need1m || 0, r.pri === 0 ? 'نفد' : r.pri === 1 ? 'محتاج لشهر' : 'آخر علبة (رصيد 1)',
         r.ordered ? r.req.act.map(a => (a.kind === 'pending' ? 'مطلوب من ' : 'في الطريق من ') + a.to + ' (' + a.qty + ')').join(' · ') : 'لم يُطلب',
         r.from.length ? r.from.map(o => (o.surplus ? '★ ' : '') + o.b + ' ' + o.st + (o.surplus ? ' (فائض ' + fq(o.extra) + ')' : '')).join(' · ') : r.low.length ? 'رصيد 1 فقط: ' + r.low.map(o => o.b).join('، ') : '']));
   } else if (sec === 'req' && TR_UI.mode === 'audit') {
