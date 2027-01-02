@@ -56,7 +56,11 @@ const shown = () => { const q = nrm(UI.q).split(" ").filter(Boolean); return sor
 
 // ---------- drawing ----------
 const badge = r => r.w ? "" : r.q > r.need ? ` <span class="tag t-bad">زيادة ${fm(r.q - r.need)}</span>` : r.q < target(r) ? ' <span class="tag t-inf">أقل من المعدل</span>' : "";
-const askH = (r, k) => badge(r) + (r.q > 0 && (r.w || r.q > r.need) ? `<input class="why ${UI.bad && needWhy(r) ? "miss" : ""}" data-why="${k}" maxlength="300" value="${esc(r.why)}" placeholder="${r.w ? "ليه محتاجه؟" : "اكتب سبب الزيادة"} (لازم)" aria-label="السبب">` : "");
+// ready answers for the reason (owner, 2027-01-02): one press fills the box, and the pharmacist can still write his own
+const WHYS = { up: ["الطلب عليه زاد", "زبون ثابت بياخده", "كان خلصان فترة", "موسمه داخل"], w: ["بيتسأل عليه كتير", "زبون ثابت محتاجه", "دكتور قريب بيكتبه", "بديل لصنف ناقص"] };
+const readyH = (L, now, k) => `<div class="rdy">${L.map(t => `<button type="button" class="chip" data-a="why" data-k="${k}" data-t="${t}" aria-pressed="${t === now}">${t}</button>`).join("")}</div>`;
+const whysH = (r, k) => { const L = WHYS[r.w ? "w" : "up"], y = String(r.why || "").trim(); return !y || L.includes(y) ? readyH(L, y, k) : ""; };   // gone once he writes his own
+const askH = (r, k) => badge(r) + (r.q > 0 && (r.w || r.q > r.need) ? `<input class="why ${UI.bad && needWhy(r) ? "miss" : ""}" data-why="${k}" maxlength="300" value="${esc(r.why)}" placeholder="${r.w ? "ليه محتاجه؟" : "اكتب سبب الزيادة"} (لازم)" aria-label="السبب">${whysH(r, k)}` : "");
 // why the other branch can give it, step by step (owner, 2026-12-28: «عنده زيادة 3 وهيسيب لنفسه 0» was not understood)
 const spareH = (g, q) => `رصيده <b>${fm(g.st)}</b>${g.bad ? ` (منهم ${fm(g.bad)} منتهي أو قريب الانتهاء، مش محسوبين)` : ""}.<br>${g.keep ? `محتاج لنفسه <b>${fm(g.keep)}</b> (تغطية ${fm(g.c)} يوم على بيع آخر ${fm(g.d)} يوم).` : g.sold ? "التغطية المحددة له 0 يوم، فمش محجوز له حاجة." : `ما باعش منه في آخر ${fm(g.d)} يوم، فمش محتاجه.`}<br>يقدر يدّي <b>${fm(g.free)}</b>، ولو خدت ${fm(q)} يتبقى عنده <b>${fm(g.st - q)}</b>.`;
 const trH = (r, k) => Object.entries(r.of).map(([j, q]) => { const g = r.g[j]; return `<div class="al">اطلب تحويل <b class="n">${fm(q)}</b> من فرع <b>${esc(B[j])}</b><div class="small">${spareH(g, q)}</div>${g.fast ? `<div class="small" style="color:var(--warn)"><b>انتبه:</b> بيعه زاد في آخر شهر (${fm(g.r1)} بدل ${fm(g.r)} في الشهر)</div>` : ""}${r.ts[j] ? `<b class="small">✓ اتبعت قبل كده (${fm(r.ts[j])})</b>` : `<button type="button" data-a="tr" data-k="${k}" data-j="${j}" aria-pressed="${!!r.t[j]}">${r.t[j] ? "✓ هيتطلب، دوس للإلغاء" : "اطلب التحويل"}</button>`}</div>`; }).join("")
@@ -68,7 +72,7 @@ function rowH(r) {
   const st = Math.max(0, r.st), cv = r.rate ? Math.floor((st + r.road) / r.rate) : null, w = WAIT.get(r.c), t = trH(r, k);
   return `<tr data-r="${k}"><td class="w w0">${phWrap(r.c, r.n, `<span class="nm">${esc(r.n)}</span><div class="small mute">${esc(r.c)} · ${esc(r.k)}</div>${r.man ? `<span class="tag t-inf">ضفته بنفسك</span> <button type="button" class="chip small" data-a="del" data-k="${k}">شيله</button> ` : ""}${w ? `<span class="tag t-warn">طالبه يوم ${esc(w.on)}: ${fm(w.q)}</span> ` : ""}${r.out ? `<span class="tag t-warn">كان خلصان ${r.out} يوم في الفترة</span>` : ""}`)}</td>
 <td data-l="بيعك في الفترة"><b class="big n">${fm(r.s)}</b><div class="small mute">${fm(r.rate * 30)} في الشهر</div></td>
-<td data-l="رصيدك"><b class="big n">${fm(r.st)}</b>${r.road ? `<div class="small mute">+${fm(r.road)} في الطريق</div>` : ""}<div>${!st && !r.road ? '<span class="tag t-bad">خلصان</span>' : cv != null ? `<span class="tag ${cv < 7 ? "t-bad" : cv < P.cov ? "t-warn" : "t-ok"}">يكفي ${fm(cv)} يوم</span>` : ""}</div></td>
+<td class="stk" data-l="رصيدك"><b class="big n">${fm(r.st)}</b>${r.road ? `<div class="small mute">+${fm(r.road)} في الطريق</div>` : ""}<div>${!st && !r.road ? '<span class="tag t-bad">خلصان</span>' : cv != null ? `<span class="tag ${cv < 7 ? "t-bad" : cv < P.cov ? "t-warn" : "t-ok"}">يكفي ${fm(cv)} يوم</span>` : ""}</div></td>
 <td data-l="المعدل مطلّع"><b class="big n">${fm(r.need)}</b></td><td class="w" data-l="هتطلب كام">${inp}</td><td class="w ${t ? "" : "w0"}" data-l="تنبيه تحويل" data-tr="${k}">${t}</td></tr>`;
 }
 function formH() {
@@ -80,11 +84,11 @@ function formH() {
 <div class="small mute" style="margin-top:10px">البيع لحد ${D.to}، والرصيد وقت ${esc(K.time || "")}.</div></div>`;
 }
 const kpH = () => { const L = ROWS.filter(inOrder); return `<div class="k"><b class="n">${fm(L.filter(r => r.q > 0).length)}</b><span>صنف في الطلبية</span></div><div class="k"><b class="n">${fm(sum(L, r => r.need))}</b><span>علبة حسب المعدل</span></div><div class="k"><b class="n">${fm(sum(L, r => r.q))}</b><span>علبة هتطلبها</span></div><div class="k"><b class="n" style="color:var(--ok)">${fm(L.filter(r => offered(r)).length)}</b><span>صنف ممكن يتجاب بتحويل</span></div>`; };
-const tableH = () => { const L = shown(); return `${L.length ? `<table class="L"><thead><tr><th style="width:24%">الصنف</th><th>بيعك في الفترة</th><th>رصيدك</th><th>المعدل مطلّع</th><th style="width:22%">هتطلب كام</th><th style="width:27%">تنبيه تحويل</th></tr></thead><tbody>${L.slice(0, UI.max).map(rowH).join("")}</tbody></table>` : `<p class="empty mute">مفيش أصناف بالاختيار ده.</p>`}${L.length > UI.max ? `<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn s" data-a="more">اعرض كمان (باقي ${fm(L.length - UI.max)})</button></div>` : ""}`; };
+const tableH = () => { const L = shown(); return `${L.length ? `<table class="L"><thead><tr><th style="width:24%">الصنف</th><th>بيعك في الفترة</th><th class="stk">رصيدك</th><th>المعدل مطلّع</th><th style="width:22%">هتطلب كام</th><th style="width:27%">تنبيه تحويل</th></tr></thead><tbody>${L.slice(0, UI.max).map(rowH).join("")}</tbody></table>` : `<p class="empty mute">مفيش أصناف بالاختيار ده.</p>`}${L.length > UI.max ? `<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn s" data-a="more">اعرض كمان (باقي ${fm(L.length - UI.max)})</button></div>` : ""}`; };
 const listH = () => `<div class="kp" id="kp">${kpH()}</div><div class="card"><div class="bar"><div class="row"><h2>الأصناف</h2><label class="row small" style="flex-wrap:nowrap">رتّب حسب <select id="so">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}" ${k === UI.so ? "selected" : ""}>${t}</option>`).join("")}</select></label></div><div class="row"><button type="button" class="btn s" data-a="add">+ ضيف صنف</button><button type="button" class="btn s" data-a="new">+ صنف جديد بيتسأل عليه</button><button type="button" class="btn s" data-a="wipe">امسح وابدأ من جديد</button></div></div>
 <div class="bar"><div class="row">${Object.entries(F).filter(([k]) => k !== "bad" || UI.bad).map(([k, [t]]) => chip("flt", k, UI.f === k, t)).join("")}</div><input id="sq" type="search" value="${esc(UI.q)}" placeholder="ابحث بالاسم أو الكود" aria-label="ابحث في الأصناف"></div><div id="tb">${tableH()}</div></div>`;
 function foot() {
-  const on = UI.tab === "new" && UI.v === "list" && ROWS; $("foot").hidden = !on; document.body.classList.toggle("has-foot", !!on); if (!on) return;
+  const on = UI.tab === "new" && UI.v === "list" && ROWS; $("foot").hidden = $("fab").hidden = !on; document.body.classList.toggle("has-foot", !!on); if (!on) return;
   const L = ROWS.filter(inOrder), bad = L.filter(needWhy).length, tr = sum(L, r => Object.keys(r.t).length);
   $("foot").innerHTML = `<div class="wrap"><span><b class="n">${fm(L.filter(r => r.q > 0).length)}</b> صنف، <b class="n">${fm(sum(L, r => r.q))}</b> علبة${tr ? `، و<b class="n">${tr}</b> طلب تحويل` : ""}${bad ? ` <span class="tag t-bad">${bad} ناقصه سبب</span>` : ""}</span><button type="button" class="btn" data-a="review">راجع وابعت</button></div>`; document.documentElement.style.setProperty("--fh", $("foot").offsetHeight + "px");
 }
@@ -109,6 +113,7 @@ function render() {
   foot();
 }
 // what changes while a number is typed: never the box being typed in
+const setWhy = (r, t) => { r.why = t; if (r.w) r.src.y = t; else ed(r).y = t; save(); };
 function touch(k) { const r = ROWS[k], a = document.querySelector(`[data-ask="${k}"]`), t = document.querySelector(`[data-tr="${k}"]`); if (a) a.innerHTML = askH(r, k); if (t) { t.innerHTML = trH(r, k); } $("kp").innerHTML = kpH(); foot(); }
 const setQ = (r, q) => { r.q = q; if (r.w) r.src.q = q; else if (q === r.need && !r.man) delete ed(r).q; else ed(r).q = q; save(); };
 
@@ -119,20 +124,29 @@ function addDlg() {
   d.showModal(); go(); $("aq").oninput = go; $("aq").focus();
 }
 function newDlg() {
-  $("dlg").innerHTML = `<h2>صنف جديد بيتسأل عليه</h2><label for="nn">اسم الصنف</label><input id="nn" maxlength="150"><label for="nx">التركيز أو الشكل (لو معروف)</label><input id="nx" maxlength="60"><label for="nc">الفئة</label><select id="nc">${CATS.map(c => `<option>${c}</option>`).join("")}</select><label for="nq">الكمية</label><input id="nq" type="number" inputmode="numeric" min="1" max="99999" value="1"><label for="ny">ليه محتاجه؟ (لازم)</label><input id="ny" maxlength="300"><div class="row" style="margin-top:14px"><button type="button" class="btn" data-a="addnew">ضيفه للطلبية</button><button type="button" class="btn s" data-a="close">إلغاء</button></div>`;
+  $("dlg").innerHTML = `<h2>صنف جديد بيتسأل عليه</h2><label for="nn">اسم الصنف</label><input id="nn" maxlength="150"><label for="nx">التركيز أو الشكل (لو معروف)</label><input id="nx" maxlength="60"><label for="nc">الفئة</label><select id="nc">${CATS.map(c => `<option>${c}</option>`).join("")}</select><label for="nq">الكمية</label><input id="nq" type="number" inputmode="numeric" min="1" max="99999" value="1"><label for="ny">ليه محتاجه؟ (لازم)</label><input id="ny" maxlength="300">${readyH(WHYS.w, "", "ny")}<div class="row" style="margin-top:14px"><button type="button" class="btn" data-a="addnew">ضيفه للطلبية</button><button type="button" class="btn s" data-a="close">إلغاء</button></div>`;
   $("dlg").showModal(); $("nn").focus();
 }
 const int = v => Math.min(99999, Math.max(0, Math.round(+v || 0)));
-function added(r) {
-  const i = shown().indexOf(r); UI.max = Math.max(UI.max, i + 1); render();
-  if (!UI.so) return toast("اتضاف فوق في أول الطلبية.");
-  const el = document.querySelector(`tr[data-r="${ROWS.indexOf(r)}"]`); if (el) el.scrollIntoView({ block: "center" });
-  toast("اتضاف في مكانه حسب الترتيب اللي اخترته.");
+// he may add an item from anywhere in the list (owner, 2027-01-02): the list is built again around the row he was looking at, so he does not lose his place
+function around(change) {
+  const top = $("tb") ? $("tb").getBoundingClientRect().top : 0, bar = document.body.classList.contains("hdr-hide") ? 0 : document.querySelector("header").offsetHeight, id = r => r.src || r.c, max = UI.max;
+  const el = top < bar - 60 && [...document.querySelectorAll("#tb tr[data-r]")].find(x => x.getBoundingClientRect().bottom > bar + 60), at = el && { id: id(ROWS[el.dataset.r]), y: el.getBoundingClientRect().top };
+  change(); build(); const i = at ? shown().findIndex(r => id(r) === at.id) : -1; UI.max = Math.max(max, i + 1); render();
+  const now = i >= 0 && document.querySelector(`tr[data-r="${ROWS.findIndex(r => id(r) === at.id)}"]`); if (now) scrollBy(0, now.getBoundingClientRect().top - at.y);
 }
+let pick = null;   // the item chosen in the dialog: its quantity is asked there
 function addItem(c) {
-  const e = E[c] ||= {}, old = ROWS.find(r => r.c === c && inOrder(r)); $("dlg").close(); UI.f = "need"; UI.q = "";
-  if (!old) { e.m = 1; const it = IT.find(x => x.c === c), r = line(D, D.by.get(c), it, it.st, ROAD.get(c) || 0, { me, from: P.from, to: P.to, cov: P.cov, cfg: CFG }); if (e.q == null) e.q = Math.max(1, r.need); build(); added(ROWS.find(x => x.c === c)); }
-  else { UI.q = c; render(); toast("الصنف موجود في الطلبية بالفعل."); }
+  const old = ROWS.find(r => r.c === c && !r.w), it = IT.find(x => x.c === c);
+  pick = old || line(D, D.by.get(c), it, it.st, ROAD.get(c) || 0, { me, from: P.from, to: P.to, cov: P.cov, cfg: CFG });
+  const q = old && inOrder(old) ? old.q : Math.max(1, pick.need);
+  $("dlg").innerHTML = `<h2><span class="nm">${esc(pick.n)}</span></h2><p class="small mute" style="margin:4px 0">رصيدك ${fm(pick.st)}، والمعدل مطلّع ${fm(pick.need)}.${old && inOrder(old) ? " <b>الصنف موجود في الطلبية، وتقدر تعدّل كميته من هنا.</b>" : ""}</p><label for="pq">الكمية</label><input id="pq" type="number" inputmode="numeric" min="1" max="99999" value="${q}"><div id="pw"><label for="ny">سبب الزيادة عن المعدل (لازم)</label><input id="ny" maxlength="300" value="${esc(pick.why)}">${readyH(WHYS.up, pick.why, "ny")}</div><div class="row" style="margin-top:14px"><button type="button" class="btn" data-a="picked">${old && inOrder(old) ? "احفظ الكمية" : "ضيفه للطلبية"}</button><button type="button" class="btn s" data-a="close">إلغاء</button></div>`;
+  const go = () => { $("pw").hidden = int($("pq").value) <= pick.need; }; $("pq").oninput = go; go(); $("pq").focus(); $("pq").select();
+}
+function picked() {
+  const q = int($("pq").value), y = $("ny").value.trim(), c = pick.c, n = pick.n, old = ROWS.some(r => r.c === c && !r.w && inOrder(r)); if (!q) return $("pq").focus(); if (q > pick.need && !y) return $("ny").focus();
+  $("dlg").close(); around(() => { const e = E[c] ||= {}; if (!old) e.m = 1; e.q = q; e.y = q > pick.need ? y : ""; });
+  toast(`${old ? "اتعدلت كمية" : "اتضاف"} ${n}: ${fm(q)} علبة.`);
 }
 
 async function send() {
@@ -169,8 +183,12 @@ document.addEventListener("click", e => {
   else if (a === "del") { if (r.w) NEW = NEW.filter(x => x !== r.src); else delete E[r.c]; build(); render(); }
   else if (a === "wipe") { $("dlg").innerHTML = '<h2>تمسح الطلبية دي؟</h2><p>الكميات والأسباب والأصناف اللي ضفتها هتتمسح. الطلبيات اللي اتبعتت مش هتتأثر.</p><div class="row"><button type="button" class="btn" data-a="wiped">امسح</button><button type="button" class="btn s" data-a="close">لا، سيبها</button></div>'; $("dlg").showModal(); }
   else if (a === "wiped") { $("dlg").close(); drop(); render(); scrollTo(0, 0); }
-  else if (a === "add") addDlg(); else if (a === "new") newDlg(); else if (a === "close") $("dlg").close(); else if (a === "pick") addItem(k);
-  else if (a === "addnew") { const n = $("nn").value.trim(), y = $("ny").value.trim(), q = int($("nq").value); if (!n) return $("nn").focus(); if (!q) return $("nq").focus(); if (!y) return $("ny").focus(); NEW.unshift({ n, x: $("nx").value.trim(), k: $("nc").value, q, y }); $("dlg").close(); UI.f = "need"; UI.q = ""; build(); added(ROWS[0]); }
+  else if (a === "add") addDlg(); else if (a === "new") newDlg(); else if (a === "close") $("dlg").close(); else if (a === "pick") addItem(k); else if (a === "picked") picked();
+  else if (a === "why") {
+    const t = b.dataset.t, k = b.dataset.k; if (k === "ny") { $("ny").value = t; b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); return; }
+    setWhy(ROWS[k], t); touch(k);
+  }
+  else if (a === "addnew") { const n = $("nn").value.trim(), y = $("ny").value.trim(), q = int($("nq").value); if (!n) return $("nn").focus(); if (!q) return $("nq").focus(); if (!y) return $("ny").focus(); const x = { n, x: $("nx").value.trim(), k: $("nc").value, q, y }; $("dlg").close(); around(() => NEW.unshift(x)); toast(`اتضاف ${n}: ${fm(q)} علبة.`); }
   else if (a === "review") { const L = ROWS.filter(inOrder); if (L.some(needWhy)) { UI.bad = true; UI.f = "bad"; UI.q = ""; render(); return toast("اكتب سبب الزيادة قدام الأصناف دي الأول."); } if (!L.some(r => r.q > 0 || Object.keys(r.t).length)) return toast("الطلبية فاضية."); UI.bad = false; if (UI.f === "bad") UI.f = "need"; UI.v = "review"; arrange(); render(); scrollTo(0, 0); }
   else if (a === "back") { UI.v = "list"; render(); } else if (a === "send") send();
   else if (a === "see") { UI.open = UI.open === k ? null : k; render(); } else if (a === "redo") redo(k);
@@ -178,7 +196,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const { q, why } = e.target.dataset;
   if (q != null) { setQ(ROWS[q], int(e.target.value)); touch(q); }
-  else if (why != null) { const r = ROWS[why]; r.why = e.target.value; if (r.w) r.src.y = r.why; else ed(r).y = r.why; e.target.classList.toggle("miss", UI.bad && needWhy(r)); save(); foot(); }
+  else if (why != null) { const r = ROWS[why]; setWhy(r, e.target.value); const d = e.target.nextElementSibling, h = whysH(r, why); if (d) d.remove(); if (h) e.target.insertAdjacentHTML("afterend", h); e.target.classList.toggle("miss", UI.bad && needWhy(r)); save(); foot(); }
   else if (e.target.id === "sq") { UI.q = e.target.value; UI.max = PAGE; $("tb").innerHTML = tableH(); }
 });
 document.addEventListener("change", async e => {
