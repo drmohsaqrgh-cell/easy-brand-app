@@ -1,4 +1,4 @@
-// Data of «اعمل طلبية الفرع» (order.html): one set per pharmacy, no cost and no price in it.
+// Data of «اعمل طلبية الفرع» (order.html): one set per pharmacy, no cost in it.
 // Its own net sales day by day for the last 365 full days (so any from / to period can be measured), and for every pharmacy only the total
 // of its last days, for a list of periods (`spans`): that is all the transfer alert needs, so a branch never gets the daily sales of another branch.
 // Shared by the management PC (orders_app.mjs, from the count export) and the demo (make_demo_orders.mjs).
@@ -11,7 +11,7 @@ const DAY = 864e5, NEAR = 60;              // boxes that expire within 60 days a
 const f = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; }, r2 = v => Math.round(v * 1e4) / 1e4;   // 4 decimals: single tablets are 1/8 of a box
 const dn = s => Math.round(Date.parse(String(s).slice(0, 10) + 'T00:00:00Z') / DAY), ds = n => new Date(n * DAY).toISOString().slice(0, 10);
 
-// src: { pharm: [branch ids], branches: [names, same order], items: Map(id -> { code, name, cat, ratio }), open, moves, sales, returns, batches (rows of the
+// src: { pharm: [branch ids], branches: [names, same order], items: Map(id -> { code, name, cat, ratio, p public price with VAT, on active in ICP }), open, moves, sales, returns, batches (rows of the
 // count export and of the live stock, smallest unit) }; day = the day of the export: not finished yet, so the data ends the day before
 export function buildOrders(src, day, more = []) {
   const N = 365, spans = [...new Set([...SPANS, ...more.filter(k => Number.isInteger(k) && k >= 1 && k <= N)])], last = dn(day) - 1, from = last - N + 1, J = new Map(src.pharm.map((b, j) => [String(b), j])), n = src.pharm.length;
@@ -33,7 +33,7 @@ export function buildOrders(src, day, more = []) {
       for (const [d, v] of days) { s.push(d - p, r2(v / q)); p = d; }
       const out = []; let bal = c.o, had = bal > 1e-6;   // [first day, how many] with nothing on the shelf, after the item was in the pharmacy once
       if (days.length) for (let d = 0; d < N; d++) { bal += c.v.get(d) || 0; if (bal > 1e-6) { had = true; continue; } if (!had) continue; if (out.length && out.at(-2) + out.at(-1) === d) out[out.length - 1]++; else out.push(d, 1); }
-      sets[j].push([it.code, it.name, it.cat, s, m, bad, out]);
+      sets[j].push([it.code, it.name, it.cat, s, m, bad, out, it.p || 0]);   // p: public price of a box with VAT, for the items that are not in the inventory list
     });
   }
   return src.branches.map((branch, j) => ({ from: ds(from), to: ds(last), branch, branches: src.branches, spans, items: sets[j] }));
@@ -43,9 +43,12 @@ export function buildOrders(src, day, more = []) {
 const ITER = 250000, PART = 700000;
 const enc = (key, buf) => { const i = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, i); return { i: i.toString('base64'), c: Buffer.concat([c.update(buf), c.final(), c.getAuthTag()]).toString('base64') }; };
 // scopes: [[password, [indexes of the sets it opens]]] -> { vault, docs: { id: part } }
-export function sealOrders(sets, scopes, tag = '') {
-  const docs = {}, keys = sets.map(() => crypto.randomBytes(32));
-  const out = sets.map((d, j) => { const e = enc(keys[j], zlib.gzipSync(Buffer.from(JSON.stringify(d), 'utf8'), { level: 9 })), parts = []; for (let k = 0; k * PART < e.c.length; k++) { const id = `ord_p${j}_${k}${tag}`; docs[id] = e.c.slice(k * PART, (k + 1) * PART); parts.push(id); } return { i: e.i, parts }; });
-  const entries = scopes.map(([pw, js]) => { const s = crypto.randomBytes(16); return { s: s.toString('base64'), ...enc(crypto.pbkdf2Sync(Buffer.from(pw, 'utf8'), s, ITER, 32, 'sha256'), Buffer.from(JSON.stringify(Object.fromEntries(js.map(j => [j, keys[j].toString('base64')]))))) }; });
-  return { vault: JSON.stringify({ iter: ITER, sets: out, entries }), docs };
+// names = [[code, name, category, public price with VAT, 1 = stopped in ICP]]: every other coded item of ICP, active or not (owner, 2027-01-02), for the search of «إضافة صنف» only. One set for everybody, with its own key (`n`)
+export const otherItems = (items, sets) => { const has = new Set(sets.flatMap(s => s.items.map(x => String(x[0])))); return [...items.values()].filter(x => x.code && x.name && !has.has(String(x.code))).map(x => [x.code, x.name, x.cat, x.p || 0, ...(x.on === false ? [1] : [])]); };
+export function sealOrders(sets, scopes, tag = '', names = []) {
+  const docs = {}, nk = crypto.randomBytes(32), keys = sets.map(() => crypto.randomBytes(32));
+  const pack = (d, key, j) => { const e = enc(key, zlib.gzipSync(Buffer.from(JSON.stringify(d), 'utf8'), { level: 9 })), parts = []; for (let k = 0; k * PART < e.c.length; k++) { const id = `ord_p${j}_${k}${tag}`; docs[id] = e.c.slice(k * PART, (k + 1) * PART); parts.push(id); } return { i: e.i, parts }; };
+  const out = sets.map((d, j) => pack(d, keys[j], j)), other = names.length ? pack(names, nk, sets.length) : null;
+  const entries = scopes.map(([pw, js]) => { const s = crypto.randomBytes(16); return { s: s.toString('base64'), ...enc(crypto.pbkdf2Sync(Buffer.from(pw, 'utf8'), s, ITER, 32, 'sha256'), Buffer.from(JSON.stringify({ ...Object.fromEntries(js.map(j => [j, keys[j].toString('base64')])), ...(other ? { n: nk.toString('base64') } : {}) }))) }; });
+  return { vault: JSON.stringify({ iter: ITER, sets: out, ...(other ? { names: other } : {}), entries }), docs };
 }

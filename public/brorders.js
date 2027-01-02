@@ -2,7 +2,8 @@
 // per branch and category, before it may give to another) and ?v=all the orders the branches sent, each branch alone or all together. Permission `ord_rep` (v = see, e = rates and «تم التعامل»).
 import { getSession, logAct } from "./auth.js";
 import { CATS, READY, rateOf, transfer, FLAGS, combine } from "./orders-calc.js";
-import { esc, fm, when, nrm, dq, toast, BRS, openOrders, doneOrders, setStatus, loadRates, saveRates, phWrap, phInit } from "./orders-core.js";
+import { price } from "./bulkorder-calc.js";
+import { esc, fm, when, nrm, dq, toast, BRS, openOrders, doneOrders, setStatus, loadRates, saveRates, loadStock, phWrap, phInit } from "./orders-core.js";
 
 const $ = id => document.getElementById(id), sum = (a, f) => a.reduce((s, x) => s + f(x), 0), V = new URLSearchParams(location.search).get("v") || "", PAGE = 80;
 let S, EDIT = false, CFG = null, dirty = false, busy = false, O = [], C = { by: {}, items: [] };
@@ -28,12 +29,14 @@ ${EDIT ? `<div class="row" style="margin-top:16px"><button type="button" class="
 function setRate(b, c, f, v) { for (const x of b === "*" ? BRS : [b]) for (const y of c === "*" ? CATS : [c]) { const o = rateOf(CFG, x, y); o[f] = v; (CFG.st[x] ||= {})[y] = o; } dirty = true; }
 
 // ---------- «طلبيات الفروع» ----------
+let PX = new Map();   // public price of a box with VAT by item code: from the inventory data, else the one sent with the order
+const pub = l => l.c && !l.w ? PX.get(l.c) || l.p || 0 : 0;
 const FT = { "": "كل الأصناف", up: "زيادة عن المعدل", tr: "راجع التحويل", nw: "أصناف جديدة", low: "أقل من المعدل", rm: "شالها الصيدلي", fast: "بيع الفرع التاني زاد" };
 const hit = l => (!UI.f || FLAGS[UI.f](l)) && (!UI.cat || l.k === UI.cat);
 const named = l => nrm(UI.q).split(" ").filter(Boolean).every(w => nrm(l.n + " " + (l.c || "")).includes(w));
 const trText = l => { const t = transfer(l); if (!t) return null; const f = esc(t.from.join(" و")); return t.k === "no" ? ["t-bad", `يقدر يجيب ${fm(t.can)} من ${f} وما طلبش`] : t.k === "cut" ? ["t-ok", `طلب تحويل ${fm(t.got)} من ${f} وقلّل الكمية`] : ["t-warn", `طلب تحويل ${fm(t.got)} من ${f} وما قلّلش (المفروض ${fm(t.left)})`]; };
 const trTag = l => { const t = trText(l), w = Object.entries(l.of || {}).filter(([, v]) => v[2]).map(([b]) => b); return (t ? `<span class="tag ${t[0]}">${t[1]}</span>` : "") + (w.length ? ` <span class="tag t-warn">انتبه: بيع ${esc(w.join(" و"))} زاد في آخر شهر</span>` : ""); };
-const nameTd = l => `<td class="w w0">${phWrap(l.c, l.n, `<span class="nm">${esc(l.n)}</span>${l.x ? ` <span class="small">${esc(l.x)}</span>` : ""}<div class="small mute">${l.c ? esc(l.c) + " · " : ""}${esc(l.k)}${l.w ? ' <span class="tag t-warn">صنف جديد</span>' : ""}</div>`)}</td>`;
+const nameTd = l => `<td class="w w0">${phWrap(l.c, l.n, `<span class="nm">${esc(l.n)}</span>${l.x ? ` <span class="small">${esc(l.x)}</span>` : ""}<div class="small mute">${l.c ? esc(l.c) + " · " : ""}${esc(l.k)}${l.w ? ' <span class="tag t-warn">صنف جديد</span>' : ""}${pub(l) ? `<br>سعر الجمهور <b class="n">${pub(l).toFixed(2)}</b>` : ""}</div>`)}</td>`;
 const more = n => n > UI.max ? `<div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="btn s" data-a="more">اعرض كمان (باقي ${fm(n - UI.max)})</button></div>` : "";
 const none = '<p class="empty mute">مفيش أصناف بالاختيار ده.</p>';
 function noteOf(b, l) {
@@ -63,8 +66,8 @@ async function excel() {
   const wb = X.utils.book_new(), add = (n, a) => { const ws = X.utils.aoa_to_sheet(a); ws["!cols"] = a[0].map((_, i) => ({ wch: i === 1 ? 42 : 14 })); X.utils.book_append_sheet(wb, ws, n); };
   const strip = l => { const t = trText(l); return t ? t[1].replace(/&amp;/g, "&") : ""; };
   wb.Workbook = { Views: [{ RTL: true }] };
-  if (!UI.br) add("الكل", [["الكود", "الصنف", "الفئة", ...BRS, "المجموع"], ...C.items.filter(g => named(g) && Object.values(g.b).some(hit)).map(g => [g.c || "جديد", g.n + (g.x ? " " + g.x : ""), g.k, ...BRS.map(b => g.b[b] ? g.b[b].q : ""), g.q])]);
-  for (const b of UI.br ? [UI.br] : BRS) if (C.by[b]) add(b, [["الكود", "الصنف", "الفئة", "رصيده", "في الطريق", "المعدل", "طلب", "الفرق", "السبب", "التحويل"], ...C.by[b].filter(l => named(l) && hit(l)).map(l => [l.c || "جديد", l.n + (l.x ? " " + l.x : ""), l.k, l.w ? "" : l.s, l.r || "", l.w ? "" : l.e, l.q, l.w ? "" : l.q - l.e, l.z ? "شاله الصيدلي" : l.y || "", strip(l)])]);
+  if (!UI.br) add("الكل", [["الكود", "الصنف", "الفئة", "سعر الجمهور", ...BRS, "المجموع"], ...C.items.filter(g => named(g) && Object.values(g.b).some(hit)).map(g => [g.c || "جديد", g.n + (g.x ? " " + g.x : ""), g.k, pub(g) || "", ...BRS.map(b => g.b[b] ? g.b[b].q : ""), g.q])]);
+  for (const b of UI.br ? [UI.br] : BRS) if (C.by[b]) add(b, [["الكود", "الصنف", "الفئة", "سعر الجمهور", "رصيده", "في الطريق", "المعدل", "طلب", "الفرق", "السبب", "التحويل"], ...C.by[b].filter(l => named(l) && hit(l)).map(l => [l.c || "جديد", l.n + (l.x ? " " + l.x : ""), l.k, pub(l) || "", l.w ? "" : l.s, l.r || "", l.w ? "" : l.e, l.q, l.w ? "" : l.q - l.e, l.z ? "شاله الصيدلي" : l.y || "", strip(l)])]);
   X.writeFile(wb, `طلبيات-الفروع-${when(Date.now()).slice(0, 10)}.xlsx`);
 }
 
@@ -89,7 +92,7 @@ addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
   if (!S) return window.EB_FAST ? EB_FAST.redirectToLogin() : location.replace(dq("./"));
   if (S.kind === "blocked" || !S.can("ord_rep")) return msg("ليس لديك صلاحية على هذه الشاشة.", "راجع الإدارة.");
   EDIT = !!(S.owner || S.can("ord_rep", "e"));
-  if (V === "all") { logAct("فتح طلبيات الفروع"); phInit(S, () => { if (O.length) render(); }); return load(); }
+  if (V === "all") { logAct("فتح طلبيات الفروع"); phInit(S, () => { if (O.length) render(); }); loadStock(S).then(K => { if (!K) return; PX = new Map(K.px.map(r => [(K.items[r[0]] || {}).c, price(r).pub])); if (O.length) render(); }).catch(() => {}); return load(); }
   if (V === "rates") { try { CFG = await loadRates(); } catch (e) { return msg("تعذّر تحميل المعدلات.", "اتأكد من الإنترنت وافتح الشاشة من جديد."); } }
   render();
 })();
