@@ -51,25 +51,26 @@ export const pack = (r, B) => {
   if (r.w) { o.w = 1; if (r.x) o.x = r.x; } else { o.s = +r.st.toFixed(2); if (r.road) o.r = +r.road.toFixed(2); o.d = +r.s.toFixed(2); }
   if ((r.w || r.q > r.need) && r.why && r.why.trim()) o.y = r.why.trim().slice(0, 300);
   const of = Object.entries(r.of || {}), t = {}; for (const x of [r.t, r.ts]) for (const [j, q] of Object.entries(x || {})) t[B[j]] = (t[B[j]] || 0) + q;
-  if (of.length) o.of = Object.fromEntries(of.map(([j, q]) => [B[j], [q, r.g[j].free, r.g[j].fast ? 1 : 0]]));
+  if (r.rm) o.z = 1; else if (of.length) o.of = Object.fromEntries(of.map(([j, q]) => [B[j], [q, r.g[j].free, r.g[j].fast ? 1 : 0]]));
   if (Object.keys(t).length) o.t = t;
   return o;
 };
 // how the pharmacist dealt with a possible transfer: null (none possible) | { k: "no" | "cut" | "same", can, got, from, left }
 export function transfer(l) {
-  const got = vals(l.t), can = sum(Object.values(l.of || {}), v => v[0]); if (!got && !can) return null;
+  const got = vals(l.t), can = sum(Object.values(l.of || {}), v => v[0]); if (!got && (!can || l.z)) return null;
   const left = Math.max(0, l.e - got);
   return { k: !got ? "no" : l.q <= left ? "cut" : "same", can, got, from: Object.keys(got ? l.t : l.of), left };
 }
 export const FLAGS = {
   up: l => !l.w && l.q > l.e, tr: l => { const t = transfer(l); return !!t && t.k !== "cut"; }, nw: l => !!l.w,
-  low: l => { const t = transfer(l); return !l.w && l.q < Math.max(0, l.e - (t ? t.got : 0)); }, fast: l => Object.values(l.of || {}).some(v => v[2]),
+  rm: l => !!l.z, low: l => { const t = transfer(l); return !l.w && !l.z && l.q < Math.max(0, l.e - (t ? t.got : 0)); }, fast: l => Object.values(l.of || {}).some(v => v[2]),
 };
 const key = l => l.c && !l.w ? l.c : "n:" + String(l.n + " " + (l.x || "")).toLowerCase().replace(/\s+/g, " ").trim();
+// z = taken out by the pharmacist: taking it out of a second order does not cancel what the branch already asked for
 // the open orders of every pharmacy put together. An item a branch ordered twice counts once, from its newest order.
 export function combine(orders) {
   const by = {}, M = new Map();
-  for (const o of [...orders].sort((a, b) => a.at - b.at)) { const m = by[o.br] ||= new Map(); for (const l of o.lines) { const k = key(l); m.set(k, { ...l, twice: m.has(k), at: o.at }); } }
+  for (const o of [...orders].sort((a, b) => a.at - b.at)) { const m = by[o.br] ||= new Map(); for (const l of o.lines) { const k = key(l); if (l.z && m.has(k)) continue; m.set(k, { ...l, twice: m.has(k), at: o.at }); } }
   for (const [br, m] of Object.entries(by)) for (const [k, l] of m) { const g = M.get(k) || { key: k, c: l.c, n: l.n, x: l.x, k: l.k, w: l.w, b: {}, q: 0 }; g.b[br] = l; g.q += l.q; M.set(k, g); }
   for (const g of M.values()) g.clash = clash(g.b);
   return { by: Object.fromEntries(Object.entries(by).map(([b, m]) => [b, [...m.values()]])), items: [...M.values()].sort((a, b) => b.q - a.q || (a.n < b.n ? -1 : 1)) };

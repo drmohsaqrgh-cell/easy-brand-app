@@ -3,10 +3,11 @@
 // and both sides can write a note the other side sees. firestore.rules enforce who may do what.
 // Demo mode (?demo=1) keeps the requests in this browser only (localStorage), no Firebase.
 import { auth, db, fs } from "./common.js";
+import { cleanName } from "./item-name.js";
 import { onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const toMs = t => t && t.toMillis ? t.toMillis() : (typeof t === "number" ? t : null);
-const fix = (id, d) => ({ ...d, id, at: toMs(d.at), okAt: toMs(d.okAt), recAt: toMs(d.recAt), upd: toMs(d.upd) });
+const fix = (id, d) => ({ ...d, id, name: cleanName(d.name), at: toMs(d.at), okAt: toMs(d.okAt), recAt: toMs(d.recAt), upd: toMs(d.upd) });
 
 // a request sent with an order says whose order it was (owner, 2026-12-29): the combined orders of the management are signed «طلبية مجمّعة · », and the older ones carried the pharmacy's wording
 const whose = r => r.note === "من طلبية الفرع" && String(r.byName || "").startsWith("طلبية مجمّعة · ") ? { ...r, note: "من طلبية مجمّعة (الإدارة)" } : r;
@@ -18,7 +19,7 @@ const dSave = a => { try { localStorage.setItem(DK, JSON.stringify(a)); } catch 
 const demoUid = () => { try { return sessionStorage.getItem("eb_demo_user") || "demo"; } catch (e) { return "demo"; } };
 const DEMO = {
   watch(scope, cb) {
-    const go = () => cb(dLoad().filter(r => scope === "all" || r.from === scope || r.to === scope).map(whose));
+    const go = () => cb(dLoad().filter(r => scope === "all" || r.from === scope || r.to === scope).map(r => whose(fix(r.id, r))));
     addEventListener("eb_tr", go); addEventListener("storage", go); setTimeout(go);
     return () => { removeEventListener("eb_tr", go); removeEventListener("storage", go); };
   },
@@ -38,6 +39,7 @@ const DEMO = {
     const d = { text: String(text || "").trim(), byName: byName || "", at: Date.now() };
     if (o.urgLimit > 0) d.urgLimit = Math.min(500, Math.floor(+o.urgLimit));
     if (o.clnLimit > 0) d.clnLimit = Math.min(1000, Math.floor(+o.clnLimit));
+    if (o.ageDays > 0) d.ageDays = Math.min(60, Math.floor(+o.ageDays));
     try { localStorage.setItem(DBK, JSON.stringify(d)); } catch (e) {}
     dispatchEvent(new Event("eb_tr_b"));
   },
@@ -80,7 +82,7 @@ const LIVE = {
       let c = null; if (F && uid) try { c = await F.getData(uid, "tr_req"); } catch (e) {}
       if (stop) return;
       const ok = c && c.scope === scope && c.top > 0 && Array.isArray(c.list);
-      if (ok) base = new Map(c.list.map(r => [r.id, r]));
+      if (ok) base = new Map(c.list.map(r => [r.id, { ...r, name: cleanName(r.name) }]));
       listen(ok ? fs.Timestamp.fromMillis(c.top - 120000) : null);   // two minutes back: writes that finished out of order
     })();
     return () => { stop = true; clearTimeout(timer); offs.forEach(f => f()); };
@@ -105,6 +107,7 @@ const LIVE = {
     const d = { text: String(text || "").trim().slice(0, 600), by: u.uid, byName: String(byName || "").slice(0, 80), at: fs.serverTimestamp() };
     if (o.urgLimit > 0) d.urgLimit = Math.min(500, Math.floor(+o.urgLimit));
     if (o.clnLimit > 0) d.clnLimit = Math.min(1000, Math.floor(+o.clnLimit));
+    if (o.ageDays > 0) d.ageDays = Math.min(60, Math.floor(+o.ageDays));
     await fs.setDoc(bDoc(), d);
   },
 };

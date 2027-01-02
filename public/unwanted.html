@@ -131,6 +131,7 @@ td.n,th.n{text-align:end}
 // (firestore.rules). Demo mode keeps the entries in this browser only (localStorage eb_demo_unw, read by purchasing too).
 import { getSession, logoutAll, logAct } from "./auth.js";
 import { auth, db, fs } from "./common.js";
+import { cleanName } from "./item-name.js";
 import { onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
@@ -152,13 +153,13 @@ const catTag = c => c ? `<span class="cat" style="--cc:${CAT_COL[c] || "#5b6f69"
 
 // ---------- storage: Firestore unw, or this browser in demo ----------
 const toMs = t => t && t.toMillis ? t.toMillis() : (typeof t === "number" ? t : null);
-const fix = (id, d) => ({ ...d, id, at: toMs(d.at), upd: toMs(d.upd), revAt: toMs(d.revAt) });
+const fix = (id, d) => ({ ...d, id, name: cleanName(d.name), at: toMs(d.at), upd: toMs(d.upd), revAt: toMs(d.revAt) });
 const DK = "eb_demo_unw";
 const dLoad = () => { try { return JSON.parse(localStorage.getItem(DK)) || []; } catch (e) { return []; } };
 const dSave = a => { try { localStorage.setItem(DK, JSON.stringify(a)); } catch (e) {} dispatchEvent(new Event("eb_unw")); };
 const demoUid = () => { try { return sessionStorage.getItem("eb_demo_user") || "demo"; } catch (e) { return "demo"; } };
 const STORE = window.EB_DEMO ? {
-  watch(q, cb) { const go = () => cb(dLoad().filter(r => (!q.br || r.br === q.br) && (!q.from || r.at >= q.from))); addEventListener("eb_unw", go); addEventListener("storage", go); setTimeout(go); return () => { removeEventListener("eb_unw", go); removeEventListener("storage", go); }; },
+  watch(q, cb) { const go = () => cb(dLoad().filter(r => (!q.br || r.br === q.br) && (!q.from || r.at >= q.from)).map(r => fix(r.id, r))); addEventListener("eb_unw", go); addEventListener("storage", go); setTimeout(go); return () => { removeEventListener("eb_unw", go); removeEventListener("storage", go); }; },
   async create(d) { const a = dLoad(), now = Date.now(); a.push({ ...d, id: "d" + now + Math.random().toString(36).slice(2, 6), by: demoUid(), at: now, upd: now, status: "active" }); dSave(a); },
   async update(ids, patch) { const a = dLoad(); for (const r of a) if (ids.includes(r.id)) { for (const [k, v] of Object.entries(patch)) r[k] = v === "@now" ? Date.now() : v === "@uid" ? demoUid() : v; r.upd = Date.now(); } dSave(a); },
 } : {

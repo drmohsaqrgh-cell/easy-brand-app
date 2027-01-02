@@ -328,6 +328,7 @@ function openData(d, stamp, fromCache) {
   if (!view || (view !== 'all' && !D.branches.some(b => b.key === view))) view = D.scope === 'all' ? 'all' : D.branches[0].key;
   if (!fromCache && SESS && SESS.uid && window.EB_FAST) EB_FAST.setData(SESS.uid, 'sales', {stamp: STAMP, data: d}).catch(() => {});
   render();
+  ensureInvCats();
 }
 
 $('lf').addEventListener('submit', async e => {
@@ -488,7 +489,66 @@ function renderDayBar(src) {
 }
 const normAr = s => String(s ?? '').trim().replace(/ة/g, 'ه').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/\s+/g, ' ').toLowerCase();
 const MILK_N = new Set(['حليب']), DIAP_N = new Set(['حفايض', 'حفائظ', 'حفاضات']);
-// Official 1% sales commission (matches payroll-calc.js): (net ex-VAT − points − milk − diapers − list_net) × 1%
+// Resolve each list item's category from inv_index (cached in EB_FAST or fetched once in background)
+// so milk/diaper list items (e.g. Danalac) are never deducted twice from the 1% commission base.
+let INV_CATS = null, INV_CAT_BUSY = false;
+function indexInvCats(inv) {
+  if (!inv || !Array.isArray(inv.items)) return false;
+  const m = new Map();
+  for (const x of inv.items) {
+    if (!x || x[0] == null) continue;
+    const cat = normAr(x[2]);
+    if (cat) m.set(String(x[0]).trim(), cat);
+  }
+  INV_CATS = m;
+  return true;
+}
+async function ensureInvCats() {
+  if (INV_CATS || INV_CAT_BUSY) return;
+  INV_CAT_BUSY = true;
+  try {
+    const uid = SESS && SESS.uid ? SESS.uid : null;
+    if (window.EB_FAST && uid) {
+      try {
+        const c = await EB_FAST.getData(uid, 'inv');
+        if (c && c.data && indexInvCats(c.data)) { if (D) render(); return; }
+      } catch (e) {}
+    }
+    const keys = [...new Set([PW, ...(SESS && SESS.keys ? SESS.keys : [])].filter(Boolean))];
+    if (!keys.length) return;
+    const d0 = await fetchDoc('inv_index'), idx = d0.vault;
+    if (!idx || !Array.isArray(idx.entries)) return;
+    const enc = new TextEncoder();
+    for (const pw of keys) {
+      const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey', 'deriveBits']);
+      for (const e of idx.entries) {
+        const key = window.EB_FAST
+          ? await EB_FAST.deriveKey(uid, pw, e.s, idx.iter, base)
+          : await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(e.s), iterations:idx.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+        try { await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(e.ci)}, key, b64(e.cc)); } catch (x) { continue; }
+        const parts = await Promise.all(e.parts.map(async id => {
+          const r = await fetch(EB_URL(FS, id, KEY), {cache: 'no-store', headers: await EB_HDR()});
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return ((await r.json()).fields || {}).part.stringValue;
+        }));
+        const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(e.i)}, key, b64(parts.join('')));
+        const inv = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+        if (window.EB_FAST && uid) EB_FAST.setData(uid, 'inv', {stamp: d0.stamp || '', data: inv}).catch(() => {});
+        if (indexInvCats(inv) && D) render();
+        return;
+      }
+    }
+  } catch (e) {}
+  finally { INV_CAT_BUSY = false; }
+}
+function listItemCat(it) {
+  if (!it) return '';
+  if (it.cat || it.category) return normAr(it.cat || it.category);
+  const cd = String(it.code ?? '').trim();
+  return (cd && INV_CATS && INV_CATS.get(cd)) || '';
+}
+// 1% sales commission without double-deducting milk/diaper list items (such as Danalac):
+// base = (net ex-VAT − points) − milk − diapers − (list_net − milk_and_diaper_list_net)
 function phComm(p) {
   let milk = 0, diap = 0;
   for (const c of p.categories || []) {
@@ -497,21 +557,28 @@ function phComm(p) {
     else if (DIAP_N.has(nm)) diap += v;
   }
   const lnet = (D && D.isSnap && p.full_list_net != null) ? p.full_list_net : (p.list_net || 0);
+  let listMilkDiap = 0;
+  for (const it of p.list_items || []) {
+    const cat = listItemCat(it);
+    if (cat && (MILK_N.has(cat) || DIAP_N.has(cat))) listMilkDiap += Math.max(0, Number(it.net) || 0);
+  }
+  const overlap = Math.min(listMilkDiap, lnet, milk + diap);
+  const effList = Math.max(0, lnet - overlap);
   const net = (p.net != null ? p.net : (p.cat_total || 0)) - (p.points || 0);
-  const base = Math.max(0, net - milk - diap - lnet);
-  return {base, comm: base * 0.01, milk, diap};
+  const base = Math.max(0, net - milk - diap - effList);
+  return {base, comm: base * 0.01, milk, diap, effList, overlap};
 }
 function brComm(b) {
-  let base = 0, comm = 0;
-  for (const p of b.pharmacists || []) { const c = phComm(p); base += c.base; comm += c.comm; }
-  return {base, comm};
+  let base = 0, comm = 0, overlap = 0;
+  for (const p of b.pharmacists || []) { const c = phComm(p); base += c.base; comm += c.comm; overlap += c.overlap; }
+  return {base, comm, overlap};
 }
 function allComm(bs) {
-  let base = 0, comm = 0;
-  for (const b of bs || []) { const c = brComm(b); base += c.base; comm += c.comm; }
-  return {base, comm};
+  let base = 0, comm = 0, overlap = 0;
+  for (const b of bs || []) { const c = brComm(b); base += c.base; comm += c.comm; overlap += c.overlap; }
+  return {base, comm, overlap};
 }
-// Optional average items per invoice (activates automatically when PC payload includes items_count / inv_lines / lines)
+// Optional average items per invoice (activates automatically when payload includes items_count / inv_lines / lines)
 function itemsCntOf(o) {
   if (!o) return null;
   for (const f of ['items_count', 'inv_lines', 'lines', 'items_sold', 'qty_total']) {
@@ -524,9 +591,8 @@ function phItemsPerInv(p) {
   return cnt != null && p.invoices > 0 ? cnt / p.invoices : null;
 }
 function invStatsOf(bs) {
-  let inv = 0, cnt = 0, hasCnt = false, netVat = 0;
+  let inv = 0, cnt = 0, hasCnt = false;
   for (const b of bs || []) {
-    netVat += b.net_vat || 0;
     const bCnt = itemsCntOf(b);
     const bInv = b.invoices != null ? +b.invoices : (b.pharmacists || []).reduce((a, p) => a + (p.invoices || 0), 0);
     inv += bInv;
@@ -538,7 +604,7 @@ function invStatsOf(bs) {
       }
     }
   }
-  return {inv, avgItems: hasCnt && inv > 0 ? cnt / inv : null, avgVal: inv > 0 ? netVat / inv : null};
+  return {inv, avgItems: hasCnt && inv > 0 ? cnt / inv : null};
 }
 // Previous month lookup & fair MoM growth rate (like-for-like elapsed days when mid-month)
 const ARCH_PEND = new Set(), ARCH_FAIL = new Set();
@@ -715,7 +781,7 @@ function kpis(k, inc, extra) {
     [pc(k.list_share), `نسبة الليستة من المبيعات${inc != null ? ` · تحفيز ${fm(inc)}` : ''}`, '']
   ];
   if (ex.comm) {
-    rows.push([fm(ex.comm.comm), `نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · بدون حليب وحفايض وليستة`, '']);
+    rows.push([fm(ex.comm.comm), `نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · بدون حليب وحفايض وليستة${ex.comm.overlap > 0 ? ` (استبعاد تكرار +${fm(ex.comm.overlap)})` : ''}`, '']);
   }
   if (ex.growth) {
     const g = ex.growth, dirLbl = g.cls === 'pos' ? 'نمو إيجابي' : g.cls === 'neg' ? 'تراجع سلبي' : 'ثبات';
@@ -788,7 +854,7 @@ function renderAll(live) {
        <div class="sum-box"><b class="num">${fm(k.net)}</b><span>المحقق النهائي · تحقيق <strong style="color:${col(k.ach_due)}">${pc(k.ach_due)}</strong></span></div>
        <div class="sum-box"><b style="color:${col(k.list_ach_due)}" class="num">${pc(k.list_ach_due)}</b><span>تحقيق الليستة حتى اليوم</span></div>
        <div class="sum-box ok"><b class="num">${fm(incTot)}</b><span>إجمالي التحفيز المستحق</span></div>
-       <div class="sum-box comm"><b class="num">${fm(cmTot.comm)}</b><span>نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · خاضع <span class="num">${fm(cmTot.base)}</span></span></div>
+       <div class="sum-box comm" title="صافي خاضع للعمولة: ${fm(cmTot.base)}${cmTot.overlap > 0 ? ` — استُبعد تكرار خصم حليب/حفايض الليستة (+${fm(cmTot.overlap)})` : ''}"><b class="num">${fm(cmTot.comm)}</b><span>نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · خاضع <span class="num">${fm(cmTot.base)}</span>${cmTot.overlap > 0 ? ` · بدون تكرار +<span class="num">${fm(cmTot.overlap)}</span>` : ''}</span></div>
      </div>
    </div>
   </div>
@@ -799,10 +865,10 @@ function renderAll(live) {
      if (!b.has_data) return `<tr><td>${esc(b.name)}</td><td class="mute" colspan="${emptyCols}">لا توجد تقارير لهذا الفرع بعد · التارجت ${fm(b.kpi.target)}</td></tr>`;
      const bc = brComm(b), bg = hasGrCol ? branchGrowth(b, prevD) : null;
      const grTd = hasGrCol ? `<td class="n">${bg ? `<span class="gr-pill ${bg.cls} num" title="الفترة المقارنة: ${fm(bg.prevNet)} · الفرق: ${bg.diff >= 0 ? '+' : '−'}${fm(Math.abs(bg.diff))}">${fmtGr(bg)}</span>` : '—'}</td>` : '';
-     return `<tr><td><button class="rowbtn" data-k="${esc(b.key)}">${esc(b.name)}</button><small class="mute" style="display:block">نقاط مخصومة: <span class="num">${fm(b.points)}</span></small></td><td class="n num">${fm(b.kpi.net)}</td>${grTd}${D.complete ? '' : `<td class="n num"><b>${fm(b.today)}</b></td><td class="n num"><b>${b.list_today == null ? '—' : fm(b.list_today)}</b></td>`}<td class="n num">${fm(b.kpi.target)}</td><td class="n">${monBar(b)}</td><td class="n" style="color:${col(b.kpi.ach_due)};font-weight:700">${pc(b.kpi.ach_due)}</td><td class="n num">${fm(b.kpi.need_daily)}</td><td class="n"><span class="num">${fm(b.kpi.list_net)}</span>${b.kpi.list_target ? `<small class="mute" style="display:block">${pc1(b.kpi.list_ach_month)} من الشهر</small>` : ''}</td><td class="n" style="color:${col(b.kpi.list_ach_due)};font-weight:700">${pc(b.kpi.list_ach_due)}</td><td class="n num">${fm(b.kpi.list_need_daily)}</td><td class="n num">${fm(b.incentive)}</td><td class="n num" title="خاضع للعمولة: ${fm(bc.base)} (بدون حليب وحفايض وليستة)">${fm(bc.comm)}</td><td class="n">${pc(b.margin)}</td></tr>`;
+     return `<tr><td><button class="rowbtn" data-k="${esc(b.key)}">${esc(b.name)}</button><small class="mute" style="display:block">نقاط مخصومة: <span class="num">${fm(b.points)}</span></small></td><td class="n num">${fm(b.kpi.net)}</td>${grTd}${D.complete ? '' : `<td class="n num"><b>${fm(b.today)}</b></td><td class="n num"><b>${b.list_today == null ? '—' : fm(b.list_today)}</b></td>`}<td class="n num">${fm(b.kpi.target)}</td><td class="n">${monBar(b)}</td><td class="n" style="color:${col(b.kpi.ach_due)};font-weight:700">${pc(b.kpi.ach_due)}</td><td class="n num">${fm(b.kpi.need_daily)}</td><td class="n"><span class="num">${fm(b.kpi.list_net)}</span>${b.kpi.list_target ? `<small class="mute" style="display:block">${pc1(b.kpi.list_ach_month)} من الشهر</small>` : ''}</td><td class="n" style="color:${col(b.kpi.list_ach_due)};font-weight:700">${pc(b.kpi.list_ach_due)}</td><td class="n num">${fm(b.kpi.list_need_daily)}</td><td class="n num">${fm(b.incentive)}</td><td class="n num" title="خاضع للعمولة: ${fm(bc.base)}${bc.overlap > 0 ? ` (بعد استبعاد تكرار حليب/حفايض الليستة +${fm(bc.overlap)})` : ''}">${fm(bc.comm)}</td><td class="n">${pc(b.margin)}</td></tr>`;
    }).join('')}
    </tbody></table></div></div>
-  <p class="note">المحقق = الصافي شامل الضريبة بعد المرتجعات من تقرير مبيعات الفروع، مخصوماً منه النقاط المصروفة. الليستة والفئات من تقاريرها بدون الضريبة. نسبة البيع (1%) = 1% من (الصافي بدون الضريبة − النقاط − الحليب − الحفايض − الليستة) قبل معامل شريحة التارجت. المستهدف حتى اليوم = التارجت الشهري ÷ ${D.days_in_month} × ${dd(D.elapsed)} يوم مضى. المطلوب يومياً = المتبقي من التارجت ÷ ${dd(D.remaining)} يوم متبقٍ.</p>`;
+  <p class="note">المحقق = الصافي شامل الضريبة بعد المرتجعات من تقرير مبيعات الفروع، مخصوماً منه النقاط المصروفة. الليستة والفئات من تقاريرها بدون الضريبة. نسبة البيع (1%) = 1% من (الصافي بدون الضريبة − النقاط − الحليب − الحفايض − الليستة من غير الحليب والحفايض) لمنع الخصم المزدوج لأصناف حليب/حفايض الليستة مثل دانالاك، قبل معامل شريحة التارجت. المستهدف حتى اليوم = التارجت الشهري ÷ ${D.days_in_month} × ${dd(D.elapsed)} يوم مضى. المطلوب يومياً = المتبقي من التارجت ÷ ${dd(D.remaining)} يوم متبقٍ.</p>`;
   $('body').querySelectorAll('.rowbtn').forEach(b => b.onclick = () => { view = b.dataset.k; render(); scrollTo({top:0}); });
 }
 
@@ -825,14 +891,14 @@ function renderBranch(b) {
        <div class="sum-box"><b class="num">${fm(k.avg_daily)}</b><span>متوسط البيع اليومي (الهدف ${fm(k.daily_target)})</span></div>
        <div class="sum-box"><b class="num">${pc(k.list_share)}</b><span>نسبة الليستة من المبيعات</span></div>
        <div class="sum-box ok"><b class="num">${fm(b.incentive)}</b><span>قيمة التحفيز المستحقة</span></div>
-       <div class="sum-box comm"><b class="num">${fm(cm.comm)}</b><span>نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · خاضع <span class="num">${fm(cm.base)}</span></span></div>
+       <div class="sum-box comm" title="صافي خاضع للعمولة: ${fm(cm.base)}${cm.overlap > 0 ? ` — استُبعد تكرار خصم حليب/حفايض الليستة (+${fm(cm.overlap)})` : ''}"><b class="num">${fm(cm.comm)}</b><span>نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · خاضع <span class="num">${fm(cm.base)}</span>${cm.overlap > 0 ? ` · بدون تكرار +<span class="num">${fm(cm.overlap)}</span>` : ''}</span></div>
      </div>
    </div>
   </div>
   ${dailyCard(b)}${D.scope === 'all' && b.profit != null ? profitCard(b) : ''}
   <h2 style="margin:8px 0 12px;font-size:22px">الصيادلة</h2>
   <div class="phs">${phs.map((p, idx) => phCard(p, n, idx)).join('')}</div>
-  <p class="note">${n > 1 ? `تارجت كل صيدلي مؤقتاً = تارجت الفرع ÷ ${n} بالتساوي، إلى أن يصلنا تارجت لكل صيدلي.` : ''} المحقق = الصافي شامل الضريبة بعد المرتجعات − النقاط المصروفة. الليستة والفئات بدون الضريبة. نسبة البيع (1%) = 1% من (الصافي بدون الضريبة − النقاط − الحليب − الحفايض − الليستة) قبل معامل شريحة التارجت.</p>`;
+  <p class="note">${n > 1 ? `تارجت كل صيدلي مؤقتاً = تارجت الفرع ÷ ${n} بالتساوي، إلى أن يصلنا تارجت لكل صيدلي.` : ''} المحقق = الصافي شامل الضريبة بعد المرتجعات − النقاط المصروفة. الليستة والفئات بدون الضريبة. نسبة البيع (1%) = 1% من (الصافي بدون الضريبة − النقاط − الحليب − الحفايض − الليستة من غير الحليب والحفايض) لمنع الخصم المزدوج لأصناف حليب/حفايض الليستة مثل دانالاك، قبل معامل شريحة التارجت.</p>`;
 }
 
 function dailyCard(b) {
@@ -990,7 +1056,7 @@ function phCard(p, n, idx = 0) {
   return `<div class="card ph"><h3>${n > 1 ? `<span class="mute" style="font-size:15px;margin-inline-end:6px">#${idx + 1}</span>` : ''}${esc(p.name)}<span class="badge" style="background:${col(k.ach_due)}">${pc(k.ach_due)}</span></h3>
    <div class="mute small">${n > 1 ? `${pc(p.share)} من الفرع · ` : ''}${fm(p.invoices)} فاتورة · متوسط ${fm(p.invoices ? p.net_vat / p.invoices : 0)}${ipi != null ? ` · ${dd(ipi)} صنف/فاتورة` : ''}${p.points ? ` · نقاط ${fm(p.points)}` : ''}</div>
    ${prog}
-   <div class="sum-grid">${p.today != null && !D.complete ? `<div class="sum-box wide"><span>${D.isSnap ? `مبيعات ${esc(fmtDayAr(D.snapDay))}` : 'مبيعات اليوم'}${p.list_today != null ? ` · ليستة <strong class="num" style="color:var(--ink)">${fm(p.list_today)}</strong>` : ''}</span><b class="num">${fm(p.today)}</b></div>` : ''}<div class="sum-box"><b class="num">${fm(k.need_daily)}</b><span>المطلوب يوميًا · ${pc(k.need_pct)}</span></div><div class="sum-box"><b class="num">${fm(k.list_need_daily)}</b><span>مطلوب الليستة يوميًا · ${pc(k.list_share)} حصة</span></div><div class="sum-box ok"><b class="num">${fm(p.incentive)}</b><span>قيمة التحفيز${D.isSnap ? ' (الشهر)' : ' المستحقة'}</span></div><div class="sum-box comm" title="صافي خاضع للعمولة: ${fm(cm.base)} (بدون حليب ${fm(cm.milk)} وحفايض ${fm(cm.diap)} وليستة)"><b class="num">${fm(cm.comm)}</b><span>نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · خاضع <span class="num">${fm(cm.base)}</span></span></div></div>
+   <div class="sum-grid">${p.today != null && !D.complete ? `<div class="sum-box wide"><span>${D.isSnap ? `مبيعات ${esc(fmtDayAr(D.snapDay))}` : 'مبيعات اليوم'}${p.list_today != null ? ` · ليستة <strong class="num" style="color:var(--ink)">${fm(p.list_today)}</strong>` : ''}</span><b class="num">${fm(p.today)}</b></div>` : ''}<div class="sum-box"><b class="num">${fm(k.need_daily)}</b><span>المطلوب يوميًا · ${pc(k.need_pct)}</span></div><div class="sum-box"><b class="num">${fm(k.list_need_daily)}</b><span>مطلوب الليستة يوميًا · ${pc(k.list_share)} حصة</span></div><div class="sum-box ok"><b class="num">${fm(p.incentive)}</b><span>قيمة التحفيز${D.isSnap ? ' (الشهر)' : ' المستحقة'}</span></div><div class="sum-box comm" title="صافي خاضع للعمولة: ${fm(cm.base)} (بدون حليب ${fm(cm.milk)} وحفايض ${fm(cm.diap)} وليستة غير الحليب/الحفايض ${fm(cm.effList)}${cm.overlap > 0 ? ` — استُبعد تكرار خصم ${fm(cm.overlap)}` : ''})"><b class="num">${fm(cm.comm)}</b><span>نسبة البيع 1%${D.isSnap ? ' (الشهر)' : ''} · خاضع <span class="num">${fm(cm.base)}</span>${cm.overlap > 0 ? ` · بدون تكرار +<span class="num">${fm(cm.overlap)}</span>` : ''}</span></div></div>
    ${D.scope === 'all' && p.profit != null ? `<div class="warn" style="background:var(--g2)">الربح <b class="num">${fm(p.profit)}</b> · هامش <b>${pc(p.margin)}</b><span class="adm">للإدارة فقط</span></div>` : ''}
    ${cats(p.categories, p.cat_total || p.net)}
    <details><summary>أعلى أصناف الليستة مبيعاً</summary><ul class="items">${p.list_items.slice(0, 10).map(i => `<li><span>${esc(i.item)}</span><span class="num">${fm(i.net)} · ${fm(i.qty)} قطعة</span></li>`).join('')}</ul></details></div>`;

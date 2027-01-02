@@ -5,6 +5,7 @@ import { auth, db, fs } from "./common.js";
 import { documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import "./transfers.js";
 import { prepare } from "./orders-calc.js";
+import { cleanName } from "./item-name.js";
 
 const FS = "https://firestore.googleapis.com/v1/projects/easy-brand-pharmacy/databases/(default)/documents/dash/", KEY = "AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s";
 const b64 = s => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
@@ -74,7 +75,7 @@ export async function loadStock(s) {
   try { const g = await getDoc("inv_live"); if (val(g, "base") === stamp && g.vault) L = await openStd(JSON.parse(val(g, "vault")), s.keys, s.uid); } catch (e) {}
   if (L) for (const [i, a] of L.s) st.set(i, a);
   const zero = D.branches.map(() => 0);
-  return { branches: D.branches, rules: D.rules, cost: D.scope === "all" && D.cost !== false, px: D.px || [], items: D.items.map((x, i) => { const m = more.get(i) || []; return { c: String(x[0]), n: x[1], k: x[2], bc: x[3], st: st.get(i) || zero, mo: m[2] || zero, cl: m[3] || [], mn: m[4] || zero }; }), time: (L || D).data_time, inc: ((L && L.inc) || D.inc || []).filter(v => v && v.st === "open") };
+  return { branches: D.branches, rules: D.rules, cost: D.scope === "all" && D.cost !== false, px: D.px || [], items: D.items.map((x, i) => { const m = more.get(i) || []; return { c: String(x[0]), n: cleanName(x[1]), k: x[2], bc: x[3], st: st.get(i) || zero, mo: m[2] || zero, cl: m[3] || [], mn: m[4] || zero }; }), time: (L || D).data_time, inc: ((L && L.inc) || D.inc || []).filter(v => v && v.st === "open") };
 }
 export function roadTo(K, j) {   // boxes sent to pharmacy j in ICP and not received yet, by item code
   const m = new Map(), is = v => typeof v === "number" ? v === j : v === K.branches[j];
@@ -86,7 +87,7 @@ export function roadTo(K, j) {   // boxes sent to pharmacy j in ICP and not rece
 // an order cancelled by the management is kept as handled and signed with this word: the rules let only the pharmacy side write «cancelled», and only while it is open
 const GONE = "ملغية · ";
 const toMs = t => t && t.toMillis ? t.toMillis() : (typeof t === "number" ? t : null);
-const fix = (id, d) => { let lines = []; try { lines = JSON.parse(d.rows) || []; } catch (e) {} const o = { ...d, id, at: toMs(d.at), upd: toMs(d.upd), revAt: toMs(d.revAt), lines }; delete o.rows; if (o.status === "done" && String(o.revByName || "").startsWith(GONE)) { o.status = "cancelled"; o.goneBy = o.revByName.slice(GONE.length); } return o; };
+const fix = (id, d) => { let lines = []; try { lines = (JSON.parse(d.rows) || []).map(l => l.c && !l.w ? { ...l, n: cleanName(l.n) } : l); } catch (e) {} const o = { ...d, id, at: toMs(d.at), upd: toMs(d.upd), revAt: toMs(d.revAt), lines }; delete o.rows; if (o.status === "done" && String(o.revByName || "").startsWith(GONE)) { o.status = "cancelled"; o.goneBy = o.revByName.slice(GONE.length); } return o; };
 const stampId = ms => new Date(ms).toISOString().replace(/\D/g, "").slice(0, 14);   // document ids start with the time, so a range of days needs no extra index
 const newId = () => stampId(Date.now()) + "_" + Math.random().toString(36).slice(2, 8);
 const DK = "eb_demo_br_ord", DC = "eb_demo_ord_cfg", ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }, put = (k, v) => localStorage.setItem(k, JSON.stringify(v));
