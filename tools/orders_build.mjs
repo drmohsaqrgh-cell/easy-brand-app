@@ -43,8 +43,8 @@ export function buildOrders(src, day, more = []) {
 const ITER = 250000, PART = 700000;
 const enc = (key, buf) => { const i = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, i); return { i: i.toString('base64'), c: Buffer.concat([c.update(buf), c.final(), c.getAuthTag()]).toString('base64') }; };
 // scopes: [[password, [indexes of the sets it opens]]] -> { vault, docs: { id: part } }
-// names = [[code, name, category, public price with VAT]]: the other items of ICP (no sale in the year), for the search of «إضافة صنف» only. One set for everybody, with its own key (`n`)
-export const otherItems = (items, sets) => { const has = new Set(sets.flatMap(s => s.items.map(x => String(x[0])))); return [...items.values()].filter(x => x.on !== false && x.code && x.name && !has.has(String(x.code))).map(x => [x.code, x.name, x.cat, x.p || 0]); };
+// names = [[code, name, category, public price with VAT, 1 = stopped in ICP]]: every other coded item of ICP, active or not (owner, 2027-01-02), for the search of «إضافة صنف» only. One set for everybody, with its own key (`n`)
+export const otherItems = (items, sets) => { const has = new Set(sets.flatMap(s => s.items.map(x => String(x[0])))); return [...items.values()].filter(x => x.code && x.name && !has.has(String(x.code))).map(x => [x.code, x.name, x.cat, x.p || 0, ...(x.on === false ? [1] : [])]); };
 export function sealOrders(sets, scopes, tag = '', names = []) {
   const docs = {}, nk = crypto.randomBytes(32), keys = sets.map(() => crypto.randomBytes(32));
   const pack = (d, key, j) => { const e = enc(key, zlib.gzipSync(Buffer.from(JSON.stringify(d), 'utf8'), { level: 9 })), parts = []; for (let k = 0; k * PART < e.c.length; k++) { const id = `ord_p${j}_${k}${tag}`; docs[id] = e.c.slice(k * PART, (k + 1) * PART); parts.push(id); } return { i: e.i, parts }; };

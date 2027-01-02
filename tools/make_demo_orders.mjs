@@ -19,7 +19,7 @@ C.items.forEach((x, i) => {
 });
 // sold months ago and out of stock everywhere (not in the inventory list), and items that were never sold: both must be found by «إضافة صنف»
 items.set('old', { code: '9100050', name: 'DEMO DOgma 50 MG 30 CAP', cat: 'دواء', ratio: 1, p: 21.4 }); sales.push({ BranchId: 0, ItemId: 'old', d: new Date(d0 + (last - 150) * 864e5).toISOString().slice(0, 10), q: 4 });
-for (let i = 0; i < 40; i++) items.set('n' + i, { code: String(9200000 + i), name: `DEMO NEver ${i + 1}00 ML CREAM`, cat: i % 2 ? 'تجميل' : 'دواء', ratio: 1, p: 10 + i });
+for (let i = 0; i < 40; i++) items.set('n' + i, { code: String(9200000 + i), name: `DEMO NEver ${i + 1}00 ML CREAM`, cat: i % 2 ? 'تجميل' : 'دواء', ratio: 1, p: 10 + i, on: i !== 6 });
 const sets = buildOrders({ pharm: C.branches.map((_, j) => j), branches: C.branches, items, open, moves, sales, returns, batches }, C.to);
 const { vault, docs } = sealOrders(sets, [['demo', sets.map((_, j) => j)], ...sets.map((_, j) => ['demo' + (j + 1), [j]])], '', otherItems(items, sets));
 const write = (id, o) => fs.writeFileSync(path.join(OUT, id + '.json'), JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { stringValue: String(x) }])) }));
