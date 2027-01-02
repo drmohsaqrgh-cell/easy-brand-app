@@ -1,5 +1,6 @@
 // «مراجعة التسعير»: turns the READ-ONLY ICP exports into the data the screen shows (shape described in public/pricing-calc.js).
 // Shared by the management PC (pricing_app.mjs keeps a copy of this file next to it) and the demo (make_demo_pricing.mjs). No files, no network here.
+import { itemName } from './item_name.mjs';
 const f = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 const r2 = v => Math.round(v * 100) / 100, r4 = v => Math.round(v * 1e4) / 1e4;
 const day = d => Math.round(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') / 864e5);
@@ -54,7 +55,7 @@ export function buildPricing(T, dataTime) {
     }).filter(p => p && (p[2] > 0 || p[3] > 0));
     const po = []; for (const r of POL.get(i) || []) { const v = [String(r.pol_name || '').trim(), r2(f(r.SalesPrice)), r2(f(r.disc))]; if (!po.some(x => x.join() === v.join())) po.push(v); }
     const sl = SHOPS.map(id => { const a = (SAL.get(i) || []).filter(r => r.br === id), t = k => a.reduce((s, r) => s + f(r[k]), 0); return [r2(t('q') / q), r2(t('q30') / q), r2(t('gross') - t('disc')), r2(t('gross'))]; });
-    items.push({ c: it.ItemCode, n: (it.ItemNameEn || it.ItemName || '').trim(), k: agent[it.AgentId], bc: [...new Set((BCX.get(i) || []).map(r => String(r.bc).trim()))].slice(0, 6).join('|'), v: it.VATRatio === '' || it.VATRatio == null ? null : f(it.VATRatio), pu, b, pr, po, sl });
+    items.push({ c: it.ItemCode, n: itemName(it), k: agent[it.AgentId], bc: [...new Set((BCX.get(i) || []).map(r => String(r.bc).trim()))].slice(0, 6).join('|'), v: it.VATRatio === '' || it.VATRatio == null ? null : f(it.VATRatio), pu, b, pr, po, sl });
   }
   return { data_time: dataTime, branches, cats: CATS, soon: SOON, ranges: RANGES, items };
 }
