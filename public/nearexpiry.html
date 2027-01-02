@@ -167,6 +167,22 @@ select optgroup option{font-weight:500;color:var(--ink);background:var(--card)}
 .hist-st.del{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
 .hist-sub{font-size:10.5px;margin-top:3px;color:var(--mute);line-height:1.35}
 .hist-sub.loss{color:light-dark(#b91c1c,#fca5a5);font-weight:700}
+.srev-ph{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;margin-top:4px;background:light-dark(#eef2ff,#1e2445);color:light-dark(#3730a3,#c7d2fe);border:1px solid light-dark(#c7d2fe,#3730a3);white-space:nowrap}
+.phm-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.phm-kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.phm-kpi small{font-size:12px;color:var(--mute);font-weight:600}
+.phm-kpi b{font-size:21px;font-weight:800;color:var(--ink);text-align:right}
+.phm-kpi span{font-size:11.5px;color:var(--mute)}
+.phm-bar-w{display:flex;align-items:center;gap:8px;justify-content:center;min-width:128px}
+.phm-bar{flex:1;height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);overflow:hidden;min-width:64px;max-width:110px}
+.phm-bar i{display:block;height:100%;border-radius:999px;background:var(--br,var(--g))}
+.phm-fefo{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap}
+.phm-fefo.ok{background:light-dark(#dcfce7,#123526);color:light-dark(#156d42,#6ee7b7)}
+.phm-fefo.warn{background:light-dark(#fef3c7,#3a2d0f);color:light-dark(#92400e,#ffd97d)}
+.phm-fefo.bad{background:light-dark(#fee2e2,#3d1a19);color:light-dark(#b91c1c,#fca5a5)}
+.phm-wait{background:light-dark(#fffbeb,#2e2510);border:1px solid light-dark(#fde68a,#78591a);color:light-dark(#92400e,#fde68a);border-radius:12px;padding:10px 14px;margin-bottom:11px;font-size:12.5px;line-height:1.55}
+.phm-tc{text-align:center}
+@media(max-width:720px){.phm-kpis{grid-template-columns:1fr}.stack td.phm-tc{text-align:start}.stack .phm-bar-w{justify-content:flex-start}}
 .hist-brs{display:flex;flex-wrap:wrap;gap:4px 6px}
 .hist-b{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:8px;font-size:11.5px;background:var(--bg);border:1px solid var(--line)}
 .tb-seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;min-height:36px;font:inherit;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
@@ -439,7 +455,8 @@ body:has(.tb-inst-f) .xbar{bottom:calc(108px + env(safe-area-inset-bottom))}
           <li>فلتر حسب <b>القسم</b> و<b>الشهر</b> أو اختر <b>«📅 فترة (من – إلى)»</b> لعرض مدى شهور محدد، مع إمكانية الترتيب بالأقرب انتهاءً أو الأبجدية أو الأكبر كمية.</li>
           <li><b>🔔 مراجعة المبيعات والتحويلات:</b> يعرض 3 أقسام واضحة: (1) <b>وارد قريب صلاحية من الفروع</b> لتأكيد إضافته لجردك (يظهر دائمًا للتحقق المزدوج حتى لو لم يراجعه الراسل أو سجّله كتاريخ بعيد)، (2) <b>التحويلات الصادرة على ICP</b> لتحديد هل حوّلت من القريب (مع إمكانية تقسيم الكمية بين أكثر من تاريخ) أو من البعيد، (3) <b>المبيعات</b> لخصمها تلقائيًا (FEFO) أو تأكيد بيعها من البعيد.</li>
           <li><b>♻️ فرص التصريف (باقي الفروع):</b> يعرض الأصناف القريبة لدى الفروع الأخرى التي يستطيع فرعك تصريفها — اضغط <b>«♻️ اطلبه للتصريف»</b> لإرسال طلب تحويل فوري يظهر في «تحويلات الفروع».</li>
-          <li><b>📋 سجل قريب الصلاحية:</b> سجل تاريخي دائم لكل الأصناف التي دخلت قريب الصلاحية (حتى بعد تصريفها) مرتّبة بالأكثر تكرارًا لمساعدتك على الانتباه لها عند إنشاء طلبيات الشراء من الخارج.</li>
+          <li><b>🏆 مساهمة الصيادلة:</b> يتتبّع تلقائيًا من فواتير ICP كمية وقيمة مبيعات قريب الصلاحية لكل صيدلي ونسبة حصته داخل فرعه ومعدل التزامه بالـ FEFO (مقارنة البيع من القريب بالبيع من البعيد).</li>
+          <li><b>📋 سجل قريب الصلاحية:</b> سجل تاريخي دائم لكل الأصناف التي دخلت قريب الصلاحية (مع تمييز المبيع ومرتجع المستودع/الخسارة) مرتّبة بالأكثر تكرارًا لمساعدتك على الانتباه لها عند إنشاء طلبيات الشراء من الخارج.</li>
         </ul>
       </div>
     </div>
@@ -707,9 +724,10 @@ function applyLiveOverlay(live) {
   LIVE_T = live.data_time || "";
   LIVE_DAY = live.day || "";
   LIVE_RS = Array.isArray(live.rs) ? live.rs.slice() : null;
+  LIVE_PHS = Array.isArray(live.phs) ? live.phs.slice() : (Array.isArray(live.em) ? live.em.slice() : null);
   LIVE_INC = Array.isArray(live.inc) ? live.inc : (D && Array.isArray(D.inc) ? D.inc : null);
   if (D) D._liveTime = LIVE_T || D._liveTime || "";
-  // In DEMO mode, ensure seeded الزاهر items have realistic daily sales & ICP transfers so Review is immediately testable
+  // In DEMO mode, ensure seeded الزاهر items have realistic daily sales, pharmacist tags & ICP transfers
   if (window.EB_DEMO && D.branches) {
     if (!LIVE_DAY) {
       const n = new Date();
@@ -717,10 +735,27 @@ function applyLiveOverlay(live) {
     }
     const zIdx = D.branches.indexOf("الزاهر");
     const i1 = CODE_MAP.get("9999999"), i2 = CODE_MAP.get("9000098");
-    const rs = LIVE_RS ? LIVE_RS.slice() : [];
+    const rs = LIVE_RS ? LIVE_RS.map(([ii, arr]) => [ii, Array.isArray(arr) ? arr.map(r => r.slice()) : []]) : [];
     const hasSale = (itIdx, brIdx) => rs.some(([ii, arr]) => ii === itIdx && arr.some(([, k, q]) => k === brIdx && q > 0));
     if (zIdx >= 0 && i1 != null && !hasSale(i1, zIdx)) rs.push([i1, [[0, zIdx, 2]]]);
     if (zIdx >= 0 && i2 != null && !hasSale(i2, zIdx)) rs.push([i2, [[1, zIdx, 1]]]);
+    if (!LIVE_PHS) {
+      LIVE_PHS = [];
+      const phBase = new Map();
+      D.branches.forEach((b, j) => {
+        phBase.set(j, LIVE_PHS.length);
+        for (let k = 1; k <= 3; k++) LIVE_PHS.push(`صيدلي ${j + 1}-${k} (تجريبي)`);
+      });
+      for (const [ii, arr] of rs) {
+        for (let idx = 0; idx < arr.length; idx++) {
+          const row = arr[idx];
+          if (row.length < 4) {
+            const base = phBase.get(row[1]) || 0;
+            row[3] = base + ((ii + row[0] + idx) % 3);
+          }
+        }
+      }
+    }
     LIVE_RS = rs;
     if (!LIVE_INC) {
       const nowMs = Date.now();
@@ -737,11 +772,11 @@ function applyLiveOverlay(live) {
 let SESS = null, D = null, ITEMS = [], NRM_ITEMS = [], CODE_MAP = new Map(), STOCK_MAP = new Map(), TOT_STOCK = new Map(), BRS = BR_ORD.slice();
 window.EB_PHOTO_DATA = () => D && D.ph;
 const nePh = (code, name, cls) => window.EB_PHOTO ? EB_PHOTO.thumb(code, name, cls) : "";
-let ROWS = [], SREV = {}, HIST = {}, TR = [], OFF_WATCH = null, OFF_TR = null, READ_ALL_OK = true, ERR = "", view = "all";
-let LIVE_RS = null, LIVE_INC = null, LIVE_DAY = "", LIVE_T = "";
+let ROWS = [], SREV = {}, HIST = {}, PHM = {}, TR = [], OFF_WATCH = null, OFF_TR = null, READ_ALL_OK = true, ERR = "", view = "all";
+let LIVE_RS = null, LIVE_PHS = null, LIVE_INC = null, LIVE_DAY = "", LIVE_T = "";
 const ALLOWED_YMS = upcomingMonths(18, 2); // up to 18 months, capped at 2 calendar years (current + next)
 const FORM = { forBr: "", txt: "", pick: null, exp: "", expAuto: "", qty: "1", note: "", dup: null };
-const UI = { tab: "mine", oppMode: "fit", oppBr: "all", srevSec: "all", srevWin: 7, srevBr: "all", histSt: "all", histScope: "mine", histSort: "cnt", cat: "all", ym: "all", ymFrom: "", ymTo: "", q: "", srch: false, sort: "exp", grp: "ym", edQty: null, edNt: null };
+const UI = { tab: "mine", oppMode: "fit", oppBr: "all", srevSec: "all", srevWin: 7, srevBr: "all", histSt: "all", histScope: "mine", histSort: "cnt", phmYm: "cur", phmBr: "all", phmSort: "qty", cat: "all", ym: "all", ymFrom: "", ymTo: "", q: "", srch: false, sort: "exp", grp: "ym", edQty: null, edNt: null };
 const OPP_QTY = {}, SREV_QTY = {}, SREV_BAT = {}, TRO_QTY = {}, TRO_BAT = {}, TRI_QTY = {}, TRI_EXP = {};
 
 const isAllSess = () => !!(SESS && (SESS.owner || SESS.scope === "all"));
@@ -772,6 +807,20 @@ function stockOf(code, br) {
   const r = STOCK_MAP.get(idx), j = D.branches.indexOf(br);
   if (!r || j < 0) return null;
   return { st: Number(r[1][j]) || 0, mo: Number(r[2][j]) || 0 };
+}
+function publicPriceOf(code, br) {
+  const idx = CODE_MAP.get(String(code));
+  if (idx == null || !D || !Array.isArray(D.px)) return 0;
+  if (!D._pxMap || D._pxRef !== D) { D._pxRef = D; D._pxMap = new Map(D.px.map(r => [r[0], r])); }
+  const r = D._pxMap.get(idx);
+  if (!r) return 0;
+  const card = Number(r[1]) || 0;
+  const bat = Array.isArray(r[3]) ? r[3] : [];
+  const here = (br ? bat.filter(b => b[0] === br && b[4] > 0) : bat.filter(b => b[4] > 0))
+    .sort((a, b) => String(a[2] || "9999").localeCompare(String(b[2] || "9999")));
+  const base = here.length ? Number(here[0][4]) : card;
+  const vat = Number(r[6]) > 0 ? Number(r[6]) : 0;
+  return base > 0 ? rq(base * (1 + vat / 100)) : 0;
 }
 function byBarcode(v) {
   const res = [];
@@ -1339,37 +1388,41 @@ function salesReviewData(scopeView) {
       const it = ITEMS[itIdx];
       if (!it || !Array.isArray(arr)) continue;
       const code = String(it[0]);
-      // Sum sales per (br, dayOffset) in case inv_live splits rows
+      // Sum sales per (br, dayOffset, pharmacist) when inv_live carries pharmacist index
       const daySums = new Map();
-      for (const [dOff, bIdx, q] of arr) {
+      for (const row of arr) {
+        const [dOff, bIdx, q, pIdx] = row;
         if (!(q > 0) || dOff < 0 || dOff >= 7) continue;
         const b = BN[bIdx];
         if (!b || !brSet.has(b)) continue;
         const info = byBrCode.get(b + "|" + code);
         if (!info) continue;
-        const dk = b + "|" + dOff;
+        const ph = (LIVE_PHS && pIdx != null && LIVE_PHS[pIdx]) ? String(LIVE_PHS[pIdx]).trim() : "";
+        const dk = b + "|" + dOff + "|" + ph;
         daySums.set(dk, rq((daySums.get(dk) || 0) + Number(q)));
       }
       for (const [dk, sold] of daySums.entries()) {
-        const [br, dStr] = dk.split("|"), dOff = Number(dStr);
+        const parts = dk.split("|");
+        const br = parts[0], dOff = Number(parts[1]), ph = parts.slice(2).join("|");
         const info = byBrCode.get(br + "|" + code);
         if (!info) continue;
         const saleDay = isoDayOffset(baseDay, dOff);
         // Never nag about sales from days strictly before the item was recorded in near-expiry
         if (!window.EB_DEMO && info.minAtDay && saleDay < info.minAtDay) continue;
-        const sk = srevKey(saleDay, code);
+        const sk = srevKey(saleDay, code, ph);
         const rev = SREV[br] && SREV[br][sk];
         const reviewed = rev ? rq(rev.reviewed || 0) : 0;
         const unrev = rq(sold - reviewed);
         if (!(unrev > 0.005)) continue;
         const st = stockOf(code, br);
         pending.push({
-          key: br + "|" + saleDay + "|" + code,
+          key: br + "|" + saleDay + "|" + code + (ph ? "|" + ph : ""),
           br,
           code,
           name: String(it[1] || info.batches[0].name),
           bc: String(it[3] || "").split("|")[0] || info.batches[0].bc || "",
           cat: String(it[2] || info.batches[0].cat || "أخرى"),
+          ph,
           saleDay,
           dayOffset: dOff,
           sold,
@@ -1397,6 +1450,7 @@ function salesReviewData(scopeView) {
         day: v.day,
         code: v.code,
         name: v.name,
+        ph: v.ph || "",
         far: v.far,
         ded: v.ded || 0,
         byName: v.byName || "",
@@ -1732,6 +1786,56 @@ function buildHistoryRows(scopeMode) {
   return out;
 }
 
+function buildPhmRows(scopeMode, ymMode) {
+  const onlyBr = scopeMode && scopeMode !== "all" ? scopeMode : "";
+  const byBrPh = new Map();
+  const brTot = new Map();
+  let totNear = 0, totVal = 0, totFar = 0;
+  for (const [br, map] of Object.entries(PHM || {})) {
+    if (!map || typeof map !== "object") continue;
+    if (onlyBr && br !== onlyBr) continue;
+    for (const r of Object.values(map)) {
+      if (!r || !r.ph || !r.ym) continue;
+      if (ymMode && ymMode !== "all" && r.ym !== ymMode) continue;
+      const k = br + "|" + r.ph;
+      let e = byBrPh.get(k);
+      if (!e) {
+        e = { br, ph: r.ph, nearQty: 0, nearVal: 0, nearCnt: 0, farQty: 0, farCnt: 0, upd: 0 };
+        byBrPh.set(k, e);
+      }
+      e.nearQty = rq(e.nearQty + rq(r.nearQty || 0));
+      e.nearVal = rq(e.nearVal + rq(r.nearVal || 0));
+      e.nearCnt += Math.max(0, Math.round(Number(r.nearCnt || 0)));
+      e.farQty = rq(e.farQty + rq(r.farQty || 0));
+      e.farCnt += Math.max(0, Math.round(Number(r.farCnt || 0)));
+      if (r.upd && r.upd > e.upd) e.upd = r.upd;
+    }
+  }
+  for (const e of byBrPh.values()) {
+    totNear = rq(totNear + e.nearQty);
+    totVal = rq(totVal + e.nearVal);
+    totFar = rq(totFar + e.farQty);
+    let bt = brTot.get(e.br);
+    if (!bt) { bt = { nearQty: 0, nearVal: 0 }; brTot.set(e.br, bt); }
+    bt.nearQty = rq(bt.nearQty + e.nearQty);
+    bt.nearVal = rq(bt.nearVal + e.nearVal);
+  }
+  const rows = [];
+  for (const e of byBrPh.values()) {
+    const bt = brTot.get(e.br) || { nearQty: 0, nearVal: 0 };
+    const tot = rq(e.nearQty + e.farQty);
+    rows.push({
+      ...e,
+      brTotQty: bt.nearQty,
+      brTotVal: bt.nearVal,
+      brShareQty: bt.nearQty > 0 ? (e.nearQty / bt.nearQty) * 100 : 0,
+      brShareVal: bt.nearVal > 0 ? (e.nearVal / bt.nearVal) * 100 : 0,
+      fefoPct: tot > 0 ? (e.nearQty / tot) * 100 : null,
+    });
+  }
+  return { rows, totNear, totVal, totFar };
+}
+
 async function trOutCommit(row, mode, btn) {
   if (!row || !canEditBr(row.br)) return toast("لا توجد صلاحية للتعديل على هذا الفرع.");
   const k = row.key;
@@ -1855,6 +1959,8 @@ async function srevCommit(row, mode, btn) {
       farQty,
       batchId,
       byName,
+      ph: row.ph || "",
+      unitPrice: publicPriceOf(row.code, row.br),
     });
     delete SREV_QTY[k];
     delete SREV_BAT[k];
@@ -1896,9 +2002,10 @@ function render() {
   const isOpps = !all && UI.tab === "opps";
   const isSrev = UI.tab === "srev";
   const isHist = UI.tab === "hist";
+  const isPhm = UI.tab === "phm";
   $("title").textContent = all
-    ? (isSrev ? "مراجعة مبيعات وتحويلات قريب الصلاحية: كل الفروع" : isHist ? "سجل قريب الصلاحية: كل الفروع" : "جرد قريب الصلاحية: كل الفروع")
-    : (isOpps ? `فرص تصريف قريب الصلاحية: صيدلية ${view}` : isSrev ? `مراجعة مبيعات وتحويلات قريب الصلاحية: صيدلية ${view}` : isHist ? `سجل قريب الصلاحية: صيدلية ${view}` : `جرد قريب الصلاحية: صيدلية ${view}`);
+    ? (isSrev ? "مراجعة مبيعات وتحويلات قريب الصلاحية: كل الفروع" : isHist ? "سجل قريب الصلاحية: كل الفروع" : isPhm ? "مساهمة الصيادلة في تصريف القريب: كل الفروع" : "جرد قريب الصلاحية: كل الفروع")
+    : (isOpps ? `فرص تصريف قريب الصلاحية: صيدلية ${view}` : isSrev ? `مراجعة مبيعات وتحويلات قريب الصلاحية: صيدلية ${view}` : isHist ? `سجل قريب الصلاحية: صيدلية ${view}` : isPhm ? `مساهمة الصيادلة في تصريف القريب: صيدلية ${view}` : `جرد قريب الصلاحية: صيدلية ${view}`);
   $("meta").innerHTML = D ? `بيانات الأصناف <span class="num">${esc(D._liveTime || D.data_time || "")}</span> · <span class="num">${fm(ITEMS.length)}</span> صنف` : "";
 
   const scoped = scopedRows(), rows = filteredRows();
@@ -1910,27 +2017,126 @@ function render() {
   const histScopeEff = (all || UI.histScope === "all") ? "all" : view;
   const histBase = buildHistoryRows(histScopeEff);
   const histTabCnt = buildHistoryRows(all ? "all" : view).length;
+  const phmCurYm = (LIVE_DAY || isoDayOffset("", 0)).slice(0, 7);
+  const phmAllYms = [...new Set(Object.values(PHM || {}).flatMap(m => Object.values(m || {}).map(x => x.ym)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  if (phmCurYm && !phmAllYms.includes(phmCurYm)) phmAllYms.unshift(phmCurYm);
+  const phmSelYm = UI.phmYm === "all" ? "all" : (UI.phmYm === "cur" ? phmCurYm : UI.phmYm);
+  const phmTabData = buildPhmRows(all ? "all" : view, phmCurYm);
   const br = activeBr();
 
   // Multi-date count per (branch, code) so rows with >1 date get a helpful badge
   const dtCnt = new Map();
-  for (const r of (isOpps || isSrev || isHist ? ROWS : scoped)) { const k = r.br + "|" + r.code; dtCnt.set(k, (dtCnt.get(k) || 0) + 1); }
+  for (const r of (isOpps || isSrev || isHist || isPhm ? ROWS : scoped)) { const k = r.br + "|" + r.code; dtCnt.set(k, (dtCnt.get(k) || 0) + 1); }
 
   let h = `<div class="xbar" aria-label="تصدير وطباعة">
     <button type="button" class="xl" id="xl" title="تنزيل Excel" aria-label="تنزيل Excel"><span class="xb-ic">${IC_XL}</span><span class="xb-lbl">تنزيل Excel</span></button>
     <button type="button" class="pd" id="pd" title="PDF / طباعة" aria-label="PDF / طباعة"><span class="xb-ic">${IC_PD}</span><span class="xb-lbl">PDF / طباعة</span></button>
   </div><button type="button" class="tb-inst-f" id="ne_hlp" aria-label="التعليمات" title="تعليمات جرد قريب الصلاحية"><span class="tbi-ic" aria-hidden="true">📖</span><span class="tbi-lbl">التعليمات</span></button>`;
-  if (!isOpps && !isSrev && !isHist && canEditBr(br)) h += `<button type="button" class="tb-fab" id="ne_fab">+ تسجيل صنف</button>`;
+  if (!isOpps && !isSrev && !isHist && !isPhm && canEditBr(br)) h += `<button type="button" class="tb-fab" id="ne_fab">+ تسجيل صنف</button>`;
 
   h += `<div class="tb-mode"><div class="tb-seg" role="tablist" aria-label="وضع الشاشة">
-    <button type="button" data-netab="mine" aria-pressed="${!isOpps && !isSrev && !isHist}">${all ? "جرد كل الفروع" : `جرد ${esc(view)}`}<i>${fm(scoped.length)}</i></button>
+    <button type="button" data-netab="mine" aria-pressed="${!isOpps && !isSrev && !isHist && !isPhm}">${all ? "جرد كل الفروع" : `جرد ${esc(view)}`}<i>${fm(scoped.length)}</i></button>
     <button type="button" data-netab="srev" aria-pressed="${isSrev}">🔔 مراجعة المبيعات والتحويلات<i${srevPendingCnt > 0 ? ' class="warn-c"' : ""}>${fm(srevPendingCnt)}</i></button>
     ${!all ? `<button type="button" data-netab="opps" aria-pressed="${isOpps}">♻️ فرص التصريف (باقي الفروع)<i>${fm(oppFitCnt)}</i></button>` : ""}
-  </div><div class="tb-seg tb-seg-e" role="tablist" aria-label="سجل قريب الصلاحية">
+  </div><div class="tb-seg tb-seg-e" role="tablist" aria-label="التحليلات والسجل">
+    <button type="button" data-netab="phm" aria-pressed="${isPhm}">🏆 مساهمة الصيادلة<i>${fm(phmTabData.rows.length)}</i></button>
     <button type="button" data-netab="hist" aria-pressed="${isHist}">📋 سجل قريب الصلاحية<i>${fm(histTabCnt)}</i></button>
   </div></div>`;
 
   if (ERR) h += `<div class="card empty" style="color:var(--badt)">${esc(ERR)}</div>`;
+
+  if (isPhm) {
+    const scopePhm = all ? (UI.phmBr !== "all" ? UI.phmBr : "all") : view;
+    const pd = buildPhmRows(scopePhm, phmSelYm);
+    const wq = nrm(UI.q).trim().split(/\s+/).filter(Boolean);
+    const matchQ = x => !wq.length || wq.every(k => (nrm(x.ph) + " " + nrm(x.br)).includes(k));
+    const pCmp = {
+      qty: (a, b) => (b.nearQty - a.nearQty) || (b.nearVal - a.nearVal) || (a.farQty - b.farQty),
+      val: (a, b) => (b.nearVal - a.nearVal) || (b.nearQty - a.nearQty),
+      fefo: (a, b) => ((b.fefoPct ?? -1) - (a.fefoPct ?? -1)) || (b.nearQty - a.nearQty),
+      far: (a, b) => (b.farQty - a.farQty) || (a.nearQty - b.nearQty),
+    }[UI.phmSort] || ((a, b) => b.nearQty - a.nearQty);
+    const pRows = pd.rows.filter(matchQ).slice().sort(pCmp);
+    const srchEl = (UI.srch || UI.q)
+      ? `<div class="tb-sbox"><input type="search" id="ne_fq" placeholder="بحث بالصيدلي أو الفرع..." value="${esc(UI.q)}" aria-label="بحث"><button type="button" class="tb-scls" id="ne_fq_x" title="مسح البحث">×</button></div>`
+      : `<button type="button" class="tb-sbtn" id="ne_fq_open" title="بحث في مساهمة الصيادلة" aria-label="بحث">🔍</button>`;
+    const ymLbl = phmSelYm === "all" ? "كل الشهور المسجّلة" : fmtYmLong(phmSelYm);
+    const totFefo = (pd.totNear + pd.totFar) > 0 ? Math.round((pd.totNear / (pd.totNear + pd.totFar)) * 100) : null;
+
+    if (!LIVE_PHS && !window.EB_DEMO) {
+      h += `<div class="phm-wait">ℹ️ <b>بانتظار تفعيل الربط التلقائي من جهاز الإدارة (<code>inv_live.phs</code>):</b> بمجرد إضافة اسم الصيدلي من فواتير ICP على جهاز الإدارة، سيظهر اسم الصيدلي تلقائيًا في <b>«🔔 مراجعة المبيعات»</b> وتُحسب مساهمة كل صيدلي ونسبة التزامه بالـ FEFO هنا بدون أي إدخال يدوي.</div>`;
+    } else {
+      h += `<div class="srev-note">تتبع تلقائي 100% من فواتير ICP: عند تأكيد مبيعات القريب في <b>«🔔 مراجعة المبيعات»</b> تُحسب العلب والقيمة (بالسعر العام) وحصة كل صيدلي داخل فرعه، بالإضافة لمعدل الالتزام بالـ FEFO (مقارنة البيع من القريب بالبيع من البعيد).</div>`;
+    }
+
+    h += `<div class="tb-bar flt-stick"><div class="tb-bar-row">
+      <div class="tb-bar-s">
+        <select id="ne_phm_ym" class="tb-sel on" aria-label="اختيار الشهر">
+          <option value="cur" ${UI.phmYm === "cur" ? "selected" : ""}>الشهر الحالي (${fmtYmLong(phmCurYm)})</option>
+          ${phmAllYms.filter(y => y !== phmCurYm).map(y => `<option value="${esc(y)}" ${UI.phmYm === y ? "selected" : ""}>${fmtYmLong(y)}</option>`).join("")}
+          <option value="all" ${UI.phmYm === "all" ? "selected" : ""}>كل الشهور</option>
+        </select>
+        ${all ? `<select id="ne_phm_br" class="tb-sel${UI.phmBr !== "all" ? " on" : ""}" aria-label="فلترة حسب الفرع">
+          <option value="all" ${UI.phmBr === "all" ? "selected" : ""}>كل الفروع</option>
+          ${BRS.map(b => `<option value="${esc(b)}" ${UI.phmBr === b ? "selected" : ""}>${esc(b)}</option>`).join("")}
+        </select>` : ""}
+      </div>
+      <div class="tb-bar-e">
+        <select id="ne_phm_sort" class="tb-sel" aria-label="ترتيب الصيادلة">
+          <option value="qty" ${UI.phmSort === "qty" ? "selected" : ""}>ترتيب: الأعلى علبًا</option>
+          <option value="val" ${UI.phmSort === "val" ? "selected" : ""}>ترتيب: الأعلى قيمة (ر.س)</option>
+          <option value="fefo" ${UI.phmSort === "fefo" ? "selected" : ""}>ترتيب: أعلى التزام FEFO</option>
+          <option value="far" ${UI.phmSort === "far" ? "selected" : ""}>ترتيب: الأكثر بيعًا من البعيد</option>
+        </select>
+        ${srchEl}
+      </div>
+    </div></div>`;
+
+    h += `<div class="phm-kpis">
+      <div class="phm-kpi"><small>📦 علب القريب المباعة (${esc(ymLbl)})</small><b class="num">${fq(pd.totNear)}</b><span>عبر ${fm(pd.rows.length)} صيدلي</span></div>
+      <div class="phm-kpi"><small>💰 قيمة مبيعات القريب (السعر العام)</small><b class="num">${fm(Math.round(pd.totVal))} <span style="font-size:13px;font-weight:700">ر.س</span></b><span>بدون أي تكلفة أو ربح</span></div>
+      <div class="phm-kpi"><small>✅ معدل الالتزام بالـ FEFO</small><b class="num" style="color:${totFefo == null ? "var(--mute)" : totFefo >= 85 ? "var(--okt)" : totFefo >= 60 ? "var(--warnt)" : "var(--badt)"}">${totFefo != null ? totFefo + "%" : "—"}</b><span>مبيعات من البعيد رغم وجود قريب: <b class="num">${fq(pd.totFar)}</b> علبة</span></div>
+    </div>`;
+
+    if (pRows.length) {
+      const medals = ["🥇", "🥈", "🥉"];
+      h += `<section class="tb-grp">
+        <div class="tb-gh"><div class="tb-gh-t"><i class="tb-dot" style="background:var(--br,var(--g));width:11px;height:11px"></i><div class="tb-gh-s"><span>🏆 ترتيب مساهمة الصيادلة — ${esc(ymLbl)} (${fm(pRows.length)} صيدلي)</span><span class="tb-gh-c">${scopePhm === "all" ? "الحصة % محسوبة داخل فرع كل صيدلي للمقارنة العادلة" : `فرع ${esc(scopePhm)} · الحصة % من إجمالي مبيعات القريب بالفرع`}</span></div></div></div>
+        <div class="scroll"><table class="stack"><thead><tr>
+          <th style="width:128px;text-align:center">التزام الـ FEFO</th>
+          <th style="width:118px;text-align:center">بيع من البعيد</th>
+          <th style="width:160px;text-align:center">قيمة القريب (ر.س)</th>
+          <th style="width:195px;text-align:center">علب القريب وحصة الفرع</th>
+          ${scopePhm === "all" ? '<th style="width:94px">الفرع</th>' : ""}
+          <th>الصيدلي</th>
+        </tr></thead><tbody>
+        ${pRows.map((x, idx) => {
+          const rankIc = idx < 3 && UI.phmSort !== "far" ? medals[idx] : `<span class="num mute">${idx + 1}</span>`;
+          const shPct = Math.round(x.brShareQty);
+          const shValPct = Math.round(x.brShareVal);
+          const fefo = x.fefoPct != null ? Math.round(x.fefoPct) : null;
+          const fefoCls = fefo == null ? "" : fefo >= 85 ? "ok" : fefo >= 60 ? "warn" : "bad";
+          return `<tr>
+            <td data-l="التزام FEFO" class="phm-tc">${fefo != null ? `<span class="phm-fefo ${fefoCls}"><span class="num">${fefo}%</span></span>` : '<span class="mute">—</span>'}</td>
+            <td data-l="بيع من البعيد" class="phm-tc">${x.farQty > 0 ? `<b class="num" style="color:var(--warnt)">${fq(x.farQty)}</b> <span class="small mute">علبة</span>` : '<span class="small oktx">0 ✓</span>'}</td>
+            <td data-l="قيمة القريب" class="phm-tc"><b class="num">${fm(Math.round(x.nearVal))}</b> <span class="small mute">ر.س</span>${x.brTotVal > 0 ? `<div class="small mute"><span class="num">${shValPct}%</span> من قيمة الفرع</div>` : ""}</td>
+            <td data-l="علب القريب" class="phm-tc"><div class="phm-bar-w"><b class="num" style="font-size:15px">${fq(x.nearQty)}</b><span class="phm-bar"><i style="width:${Math.min(100, Math.max(0, shPct))}%;background:${brCol(x.br)}"></i></span><b class="num" style="min-width:34px;color:${brCol(x.br)}">${shPct}%</b></div><div class="small mute">${fm(x.nearCnt)} عملية بيع</div></td>
+            ${scopePhm === "all" ? `<td data-l="الفرع"><span class="br-b" style="--bc:${brCol(x.br)}"><i class="tb-dot" style="background:${brCol(x.br)}"></i>${esc(x.br)}</span></td>` : ""}
+            <td data-l="الصيدلي"><span style="display:inline-flex;align-items:center;gap:8px;font-weight:700"><span style="min-width:22px;text-align:center">${rankIc}</span><span>${esc(x.ph)}</span></span></td>
+          </tr>`;
+        }).join("")}</tbody></table></div>
+      </section>`;
+    } else {
+      h += `<div class="card empty">لا توجد مبيعات قريب صلاحية مسجّلة بصيدلي لهذه الفترة بعد.</div>`;
+    }
+
+    $("body").innerHTML = h;
+    syncSticky();
+    watchStickySizes();
+    requestAnimationFrame(syncSticky);
+    wire();
+    return;
+  }
 
   if (isHist) {
     const wq = nrm(UI.q).trim().split(/\s+/).filter(Boolean);
@@ -2203,7 +2409,7 @@ function render() {
           return `<tr>
             <td data-l="القرار" style="text-align:center">${actCell}</td>
             ${all ? `<td data-l="الفرع"><span class="br-b" style="--bc:${brCol(p.br)}"><i class="tb-dot" style="background:${brCol(p.br)}"></i>${esc(p.br)}</span></td>` : ""}
-            <td data-l="المباع للمراجعة" style="text-align:center"><b class="num" style="font-size:15px">${fq(p.unrev)}</b> <span class="small mute">علبة</span><div class="small mute">${esc(fmtDayLbl(p.saleDay, p.dayOffset))}${p.reviewed > 0 ? ` · <span style="color:var(--warnt)">+جديدة (مُراجَع ${fq(p.reviewed)})</span>` : ""}</div></td>
+            <td data-l="المباع للمراجعة" style="text-align:center"><b class="num" style="font-size:15px">${fq(p.unrev)}</b> <span class="small mute">علبة</span><div class="small mute">${esc(fmtDayLbl(p.saleDay, p.dayOffset))}${p.reviewed > 0 ? ` · <span style="color:var(--warnt)">+جديدة (مُراجَع ${fq(p.reviewed)})</span>` : ""}</div>${p.ph ? `<div class="srev-ph">👨‍⚕️ ${esc(p.ph)}</div>` : ""}</td>
             <td data-l="أقرب باتش"><span class="exp-p ${u.cls}"><b class="num">${fmtYm(b0.exp)} · ${fq(b0.qty)}</b><small>${p.batches.length > 1 ? `+${fm(p.batches.length - 1)} تواريخ (إجمالي ${fq(p.totNeQty)})` : esc(u.lbl)}</small></span>${p.sysSt != null ? `<div class="small mute" style="margin-top:2px">رصيد السيستم: <b class="num">${fq(p.sysSt)}</b></div>` : ""}</td>
             <td data-l="الصنف" class="tb-it-td"><div class="tb-itc"><div class="tb-itc-r"><span class="nm">${esc(p.name)}</span><span class="cd"><span class="num">${esc(p.code)}</span>${p.bc ? `<span class="cd-sep">|</span><span class="num">${esc(p.bc)}</span>` : ""}${tbStBtn(p.code, p.br, b0.exp, b0.qty)}</span></div>${nePh(p.code, p.name)}</div></td>
           </tr>`;
@@ -2238,7 +2444,7 @@ function render() {
             ${all ? `<td data-l="الفرع"><span class="br-b" style="--bc:${brCol(f.br)}"><i class="tb-dot" style="background:${brCol(f.br)}"></i>${esc(f.br)}</span></td>` : ""}
             <td data-l="من البعيد" style="text-align:center"><b class="num" style="color:var(--warnt)">${fq(f.far)}</b>${f.ded > 0 ? `<div class="small mute">(+ ${fq(f.ded)} من القريب)</div>` : ""}</td>
             <td data-l="المتبقي قريب" style="text-align:center">${b0 ? `<span class="exp-p ${expUrgency(b0.exp).cls}"><b class="num">${fmtYm(b0.exp)}</b><small>${fq(f.remQty)} علبة</small></span>` : '<span class="small oktx">تم تصريفه ✓</span>'}</td>
-            <td data-l="راجعه" class="small mute">${esc(f.byName || "—")}</td>
+            <td data-l="راجعه" class="small mute">${f.ph ? `<div class="srev-ph" style="margin:0 0 3px">👨‍⚕️ ${esc(f.ph)}</div><br>` : ""}${esc(f.byName || "—")}</td>
             <td data-l="الصنف" class="tb-it-td"><div class="tb-itc"><div class="tb-itc-r"><span class="nm">${esc(f.name)}</span><span class="cd"><span class="num">${esc(f.code)}</span></span></div>${nePh(f.code, f.name)}</div></td>
           </tr>`;
         }).join("")}</tbody></table></div>
@@ -2699,6 +2905,9 @@ function wire(srevCtx) {
   $("body").querySelectorAll("[data-hst]").forEach(b => b.onclick = () => { UI.histSt = b.dataset.hst; render(); });
   $("body").querySelectorAll("[data-hscope]").forEach(b => b.onclick = () => { UI.histScope = b.dataset.hscope; render(); });
   if ($("ne_hsort")) $("ne_hsort").onchange = e => { UI.histSort = e.target.value; render(); };
+  if ($("ne_phm_ym")) $("ne_phm_ym").onchange = e => { UI.phmYm = e.target.value; render(); };
+  if ($("ne_phm_br")) $("ne_phm_br").onchange = e => { UI.phmBr = e.target.value; render(); };
+  if ($("ne_phm_sort")) $("ne_phm_sort").onchange = e => { UI.phmSort = e.target.value; render(); };
   if ($("ne_opp_br")) $("ne_opp_br").onchange = e => { UI.oppBr = e.target.value; render(); };
   $("body").querySelectorAll("[data-oppq]").forEach(el => {
     el.oninput = () => { OPP_QTY[el.dataset.oppq] = el.value; };
@@ -2774,15 +2983,27 @@ const loadXlsx = () => XLSX_P ||= new Promise((ok, no) => {
 async function exportXlsx() {
   const isOpps = view !== "all" && UI.tab === "opps";
   const isHist = UI.tab === "hist";
+  const isPhm = UI.tab === "phm";
   const histScopeEff = (view === "all" || UI.histScope === "all") ? "all" : view;
-  const rows = isHist ? buildHistoryRows(histScopeEff) : isOpps ? filteredOppRows(view) : filteredRows();
+  const phmCurYm = (LIVE_DAY || isoDayOffset("", 0)).slice(0, 7);
+  const phmSelYm = UI.phmYm === "all" ? "all" : (UI.phmYm === "cur" ? phmCurYm : UI.phmYm);
+  const phmScopeEff = view === "all" ? (UI.phmBr !== "all" ? UI.phmBr : "all") : view;
+  const rows = isPhm ? buildPhmRows(phmScopeEff, phmSelYm).rows : isHist ? buildHistoryRows(histScopeEff) : isOpps ? filteredOppRows(view) : filteredRows();
   if (!rows.length) return toast("لا توجد بيانات مطابقة للتصدير.");
   const btn = $("xl"); if (btn) btn.disabled = true;
   try {
     const X = await loadXlsx(), wb = X.utils.book_new();
     wb.Workbook = { Views: [{ RTL: true }] };
     let head, data, sheetNm;
-    if (isHist) {
+    if (isPhm) {
+      sheetNm = "مساهمة الصيادلة";
+      head = ["الفرع", "الصيدلي", "علب القريب المباعة", "حصة الصيدلي من علب الفرع %", "قيمة القريب (ر.س)", "حصة القيمة %", "عدد العمليات", "مبيعات من البعيد", "نسبة الالتزام بالـ FEFO %"];
+      data = rows.slice().sort((a, b) => (b.nearQty - a.nearQty) || (b.nearVal - a.nearVal)).map(x => [
+        x.br, x.ph, x.nearQty, Math.round(x.brShareQty * 10) / 10, Math.round(x.nearVal * 100) / 100,
+        Math.round(x.brShareVal * 10) / 10, x.nearCnt, x.farQty,
+        x.fefoPct != null ? Math.round(x.fefoPct * 10) / 10 : "",
+      ]);
+    } else if (isHist) {
       sheetNm = "سجل قريب الصلاحية";
       head = ["كود الصنف", "اسم الصنف", "الباركود", "القسم", "عدد المرات", "عدد الفروع", "إجمالي العلب", "الحالة / المصير", "الرصيد القريب النشط", "كمية مبيعة", "مرتجع مستودع (خسارة)", "محوّل لفروع", "حذف يدوي", "الفروع والتواريخ المسجّلة", "أحدث تسجيل"];
       data = rows.slice().sort((a, b) => (b.cnt - a.cnt) || (b.totQty - a.totQty)).map(x => [
@@ -2813,7 +3034,7 @@ async function exportXlsx() {
     ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: data.length, c: head.length - 1 } }) };
     ws["!views"] = [{ RTL: true }];
     X.utils.book_append_sheet(wb, ws, sheetNm);
-    if (!isOpps && !isHist && view === "all") {
+    if (!isOpps && !isHist && !isPhm && view === "all") {
       const m = new Map();
       for (const r of rows) { const k = r.br + "|" + r.exp; const e = m.get(k) || { br: r.br, exp: r.exp, n: 0, q: 0 }; e.n++; e.q += r.qty; m.set(k, e); }
       const sumRows = [...m.values()].sort((a, b) => a.exp.localeCompare(b.exp) || brRank(a.br) - brRank(b.br)).map(x => [x.br, fmtYm(x.exp), x.n, rq(x.q)]);
@@ -2821,8 +3042,8 @@ async function exportXlsx() {
       ws2["!views"] = [{ RTL: true }];
       X.utils.book_append_sheet(wb, ws2, "ملخص حسب الفرع والشهر");
     }
-    const scopeLbl = (isHist && histScopeEff === "all") || view === "all" ? "كل الفروع" : view;
-    X.writeFile(wb, `${isHist ? "سجل قريب الصلاحية" : isOpps ? "فرص تصريف قريب الصلاحية" : "جرد قريب الصلاحية"} - ${scopeLbl} - ${new Date().toISOString().slice(0, 10)}.xlsx`);
+    const scopeLbl = isPhm ? (phmScopeEff === "all" ? "كل الفروع" : phmScopeEff) : ((isHist && histScopeEff === "all") || view === "all" ? "كل الفروع" : view);
+    X.writeFile(wb, `${isPhm ? "مساهمة الصيادلة في قريب الصلاحية" : isHist ? "سجل قريب الصلاحية" : isOpps ? "فرص تصريف قريب الصلاحية" : "جرد قريب الصلاحية"} - ${scopeLbl} - ${new Date().toISOString().slice(0, 10)}.xlsx`);
   } catch (e) { toast("تعذّر تجهيز ملف Excel. تأكد من الاتصال بالإنترنت."); }
   finally { if (btn) btn.disabled = false; }
 }
@@ -2860,10 +3081,11 @@ $("rf").onclick = async () => {
 
 function startWatch() {
   if (OFF_WATCH || !SESS) return;
-  const onList = (list, srevMap, histMap) => {
+  const onList = (list, srevMap, histMap, phmMap) => {
     ROWS = list;
     if (srevMap && typeof srevMap === "object") SREV = srevMap;
     if (histMap && typeof histMap === "object") HIST = histMap;
+    if (phmMap && typeof phmMap === "object") PHM = phmMap;
     ERR = "";
     const a = document.activeElement;
     if (a && (a.id === "ne_q" || a.id === "ne_qty" || a.id === "ne_note" || a.id === "ne_qi" || a.id === "ne_ni" || a.hasAttribute("data-oppq") || a.hasAttribute("data-srq") || a.hasAttribute("data-troq") || a.hasAttribute("data-triq"))) return;
@@ -2871,7 +3093,7 @@ function startWatch() {
   };
   // Watch all 5 branch docs (only 5 reads total!) so branches can see Clearance Opportunities;
   // gracefully fall back to own branch if updated read rule is not yet deployed.
-  OFF_WATCH = EB_NE.watch("all", (list, srevMap, histMap) => { READ_ALL_OK = true; onList(list, srevMap, histMap); }, () => {
+  OFF_WATCH = EB_NE.watch("all", (list, srevMap, histMap, phmMap) => { READ_ALL_OK = true; onList(list, srevMap, histMap, phmMap); }, () => {
     if (!isAllSess() && SESS.scope) {
       READ_ALL_OK = false;
       try { OFF_WATCH(); } catch (e) {}
