@@ -48,9 +48,13 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:top}td b.big
 .q{width:78px;min-height:42px;font-size:17px;text-align:center;font-weight:700;padding:3px}
 .why{width:100%;font-size:13px;min-height:38px;margin-top:6px}/* the branch's own balance stands out (owner, 2027-01-02) */
 td.stk{background:#dff3e6}.L>thead th.stk{background:#c9e9d4;color:#0c5a3f}.stk .t-ok{background:#fff}
-/* add an item from anywhere in the list: beside «ملفي» and «طلب تطوير» */
-#fab{position:fixed;left:152px;bottom:calc(var(--fh,70px) + 10px);z-index:19;display:flex;gap:6px}
-#fab button{height:38px;border-radius:999px;border:1px solid #ffffff33;background:#0c5a3ff0;color:#fff;font-weight:700;font-size:13px;padding:0 13px;box-shadow:0 6px 18px #0004;white-space:nowrap}
+/* add an item from anywhere in the list: two small circles above «طلب تطوير», clear of the data; a press opens the circle to show its name */
+#fab{position:fixed;left:14px;bottom:calc(var(--fh,70px) + 56px);z-index:19;display:flex;flex-direction:column;align-items:flex-start;gap:8px;direction:ltr;pointer-events:none}
+#fab button{pointer-events:auto;direction:rtl;display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:38px;padding:0;border-radius:999px;border:1px solid #ffffff33;background:#0c5a3ff0;color:#fff;font-weight:700;font-size:13px;line-height:1;box-shadow:0 6px 18px #0004;white-space:nowrap;overflow:hidden;transition:padding .24s}
+#fab b{font-size:23px;line-height:1;flex:none}#fab b.nw{display:grid;justify-items:center;font-size:17px;line-height:.75}#fab small{font-size:10px;line-height:1.1}
+#fab span{max-width:0;opacity:0;overflow:hidden;line-height:1.6;transition:max-width .24s,opacity .18s,margin .24s}
+#fab .on,#fab button:focus-visible{padding:0 14px}#fab .on span,#fab button:focus-visible span{max-width:230px;opacity:1;margin-inline-start:7px}
+@media(hover:hover){#fab button:hover{padding:0 14px}#fab button:hover span{max-width:230px;opacity:1;margin-inline-start:7px}}
 .rdy{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rdy .chip{font-size:12.5px;padding:3px 10px;min-height:36px;text-align:start}
 .miss{border-color:var(--bad);background:var(--badbg)}
 .up{color:var(--bad);font-weight:700}
@@ -80,7 +84,7 @@ dialog label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}di
  .L>tbody>tr>td{border:0;padding:4px 2px;min-width:0}.L>tbody>tr>td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}
  .L .w{grid-column:1/-1}.L .w0::before{display:none}
  .allr{background:#eef3ff;padding:10px 8px!important}
- .L>tbody>tr>td.stk{border-radius:10px;padding:4px 8px}#fab span{display:none}#fab{left:146px;gap:5px}#fab button{padding:0 10px;font-size:12.5px}
+ .L>tbody>tr>td.stk{border-radius:10px;padding:4px 8px}body.has-foot #tb td .al,body.has-foot #tb td .wn{padding-left:28px}
 }
 @media print{header,.foot,.no-pr,#toast{display:none!important}main{padding:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
