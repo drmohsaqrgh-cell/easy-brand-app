@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { buildOrders, sealOrders } from './orders_build.mjs';
+import { buildOrders, sealOrders, otherItems } from './orders_build.mjs';
 
 const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public', 'demo');
 const get = id => JSON.parse(fs.readFileSync(path.join(OUT, id + '.json'), 'utf8')).fields;
@@ -17,8 +17,11 @@ C.items.forEach((x, i) => {
   for (let k = 0; k < C.mv[i].length; k += 5) { const [d, j, so, re, net] = C.mv[i].slice(k, k + 5), r = { BranchId: j, ItemId: id, d: new Date(d0 + d * 864e5).toISOString().slice(0, 10) }; moves.push({ ...r, net }); if (so) sales.push({ ...r, q: so * (i % 7 !== 0 && d > last - 30 ? 2 : 1) });   // some items sell faster in the last month: shows the alert
     if (re) returns.push({ ...r, q: re }); }
 });
+// sold months ago and out of stock everywhere (not in the inventory list), and items that were never sold: both must be found by «إضافة صنف»
+items.set('old', { code: '9100050', name: 'DEMO DOgma 50 MG 30 CAP', cat: 'دواء', ratio: 1, p: 21.4 }); sales.push({ BranchId: 0, ItemId: 'old', d: new Date(d0 + (last - 150) * 864e5).toISOString().slice(0, 10), q: 4 });
+for (let i = 0; i < 40; i++) items.set('n' + i, { code: String(9200000 + i), name: `DEMO NEver ${i + 1}00 ML CREAM`, cat: i % 2 ? 'تجميل' : 'دواء', ratio: 1, p: 10 + i });
 const sets = buildOrders({ pharm: C.branches.map((_, j) => j), branches: C.branches, items, open, moves, sales, returns, batches }, C.to);
-const { vault, docs } = sealOrders(sets, [['demo', sets.map((_, j) => j)], ...sets.map((_, j) => ['demo' + (j + 1), [j]])]);
+const { vault, docs } = sealOrders(sets, [['demo', sets.map((_, j) => j)], ...sets.map((_, j) => ['demo' + (j + 1), [j]])], '', otherItems(items, sets));
 const write = (id, o) => fs.writeFileSync(path.join(OUT, id + '.json'), JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { stringValue: String(x) }])) }));
 for (const [id, part] of Object.entries(docs)) write(id, { part });
 write('ord_index', { vault, stamp: C.to, data_time: C.data_time });

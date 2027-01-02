@@ -34,8 +34,9 @@ async function openStd(v, keys, uid) {   // the usual format of the dash documen
 }
 // any other document set of `dash` in the usual format (never kept on the device). -> { data, time } or null when none of this user's passwords opens it
 export async function openDash(s, name) { const f = await getDoc(name + "_index"), data = await openStd(JSON.parse(val(f, "vault")), s.keys, s.uid); return data && { data, time: val(f, "data_time") }; }
+let ORD = null;   // the index read last: the names below need it again
 export async function loadSales(s, j) {
-  const f = await getDoc("ord_index"), stamp = val(f, "stamp") + "|" + j, hit = await EB_FAST.getData(s.uid, "ord");
+  const f = ORD = await getDoc("ord_index"), stamp = val(f, "stamp") + "|" + j, hit = await EB_FAST.getData(s.uid, "ord");
   if (hit && hit.stamp === stamp) return prepare(hit.data);
   const v = JSON.parse(val(f, "vault"));
   for await (const [e, key] of keysOf(v, s.keys, s.uid)) {
@@ -46,6 +47,19 @@ export async function loadSales(s, j) {
     return prepare(data);
   }
   return null;
+}
+// the other items of ICP, with no sale in the last year: [[code, name, category, public price]], read only when the pharmacist opens «إضافة صنف»
+export async function loadNames(s) {
+  const f = ORD || (ORD = await getDoc("ord_index")), stamp = val(f, "stamp"), v = JSON.parse(val(f, "vault")); if (!v.names) return [];
+  const hit = await EB_FAST.getData(s.uid, "ord_names"); if (hit && hit.stamp === stamp) return hit.data;
+  for await (const [e, key] of keysOf(v, s.keys, s.uid)) {
+    let ks; try { ks = JSON.parse(new TextDecoder().decode(await openAes(key, e.i, e.c))); } catch (x) { continue; }
+    if (!ks.n) continue;
+    const data = await unzip(await openAes(await crypto.subtle.importKey("raw", b64(ks.n), "AES-GCM", false, ["decrypt"]), v.names.i, await partsOf(v.names.parts)));
+    EB_FAST.setData(s.uid, "ord_names", { stamp, data }).catch(() => {});
+    return data;
+  }
+  return [];
 }
 // the daily sales of EVERY pharmacy («عمل طلبيات مجمّعة»): only a management data password opens them all. -> [prepared set per pharmacy] or null
 export async function loadAllSales(s) {

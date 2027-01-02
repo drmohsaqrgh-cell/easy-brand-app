@@ -13,7 +13,7 @@ const sum = (a, f) => a.reduce((s, x) => s + f(x), 0), vals = o => sum(Object.va
 
 export function prepare(d) {
   const by = new Map();
-  for (const [c, n, k, s, m, bad, out] of d.items) { const day = [], cum = [0]; let p = 0; for (let i = 0; i < s.length; i += 2) { p += s[i]; day.push(p); cum.push(cum.at(-1) + s[i + 1]); } by.set(String(c), { c: String(c), n, k: catOf(k), day, cum, m, bad, out, sp: d.spans || OLD }); }
+  for (const [c, n, k, s, m, bad, out, pub] of d.items) { const day = [], cum = [0]; let p = 0; for (let i = 0; i < s.length; i += 2) { p += s[i]; day.push(p); cum.push(cum.at(-1) + s[i + 1]); } by.set(String(c), { c: String(c), n, k: catOf(k), day, cum, m, bad, out, p: pub, sp: d.spans || OLD }); }
   return { ...d, by, d0: dayNo(d.from) };
 }
 const upTo = (x, n) => { let lo = 0, hi = x.day.length; while (lo < hi) { const m = (lo + hi) >> 1; if (x.day[m] <= n) lo = m + 1; else hi = m; } return x.cum[lo]; };
@@ -40,15 +40,15 @@ export function line(D, x, it, st, road, o) {
   const need = Math.max(0, Math.ceil(rate * o.cov - Math.max(0, st[o.me]) - road - EPS)), of = {}; let left = need;
   const g = D.branches.map((b, j) => j === o.me ? null : gives(x, j, st[j] || 0, o.cfg, b, it.k));
   if (need) g.map((v, j) => [v, j]).filter(a => a[0] && a[0].free > 0).sort((a, b) => b[0].free - a[0].free || a[1] - b[1]).forEach(([v, j]) => { const q = Math.min(v.free, left); if (q > 0) { of[j] = q; left -= q; } });
-  return { c: it.c, n: it.n, k: catOf(it.k), s, rate, st: st[o.me] || 0, road, need, of, g, out: outDays(D, x, o.from, o.to), q: need, why: "", t: {}, ts: {} };
+  return { c: it.c, n: it.n, k: catOf(it.k), p: it.p || 0, s, rate, st: st[o.me] || 0, road, need, of, g, out: outDays(D, x, o.from, o.to), q: need, why: "", t: {}, ts: {} };
 }
 export const asked = r => vals(r.t) + vals(r.ts), target = r => Math.max(0, r.need - asked(r)), offered = r => vals(r.of);
 export const needWhy = r => r.q > 0 && (!!r.w || r.q > r.need) && !String(r.why || "").trim();
 
-// ---------- the saved order: { c code, n name, k category, w new item, x strength, s stock, r on the road, d sold in the period, e need, q ordered, y reason, of: { pharmacy: [offer, all it can give, sells faster] }, t: { pharmacy: boxes asked } }
+// ---------- the saved order: { c code, n name, k category, w new item, x strength, p public price with VAT, s stock, r on the road, d sold in the period, e need, q ordered, y reason, of: { pharmacy: [offer, all it can give, sells faster] }, t: { pharmacy: boxes asked } }
 export const pack = (r, B) => {
   const o = { c: r.c || "", n: r.n, k: r.k, q: r.q, e: r.need || 0 };
-  if (r.w) { o.w = 1; if (r.x) o.x = r.x; } else { o.s = +r.st.toFixed(2); if (r.road) o.r = +r.road.toFixed(2); o.d = +r.s.toFixed(2); }
+  if (r.w) { o.w = 1; if (r.x) o.x = r.x; } else { o.s = +r.st.toFixed(2); if (r.road) o.r = +r.road.toFixed(2); o.d = +r.s.toFixed(2); if (r.p) o.p = r.p; }
   if ((r.w || r.q > r.need) && r.why && r.why.trim()) o.y = r.why.trim().slice(0, 300);
   const of = Object.entries(r.of || {}), t = {}; for (const x of [r.t, r.ts]) for (const [j, q] of Object.entries(x || {})) t[B[j]] = (t[B[j]] || 0) + q;
   if (r.rm) o.z = 1; else if (of.length) o.of = Object.fromEntries(of.map(([j, q]) => [B[j], [q, r.g[j].free, r.g[j].fast ? 1 : 0]]));
@@ -71,7 +71,7 @@ const key = l => l.c && !l.w ? l.c : "n:" + String(l.n + " " + (l.x || "")).toLo
 export function combine(orders) {
   const by = {}, M = new Map();
   for (const o of [...orders].sort((a, b) => a.at - b.at)) { const m = by[o.br] ||= new Map(); for (const l of o.lines) { const k = key(l); if (l.z && m.has(k)) continue; m.set(k, { ...l, twice: m.has(k), at: o.at }); } }
-  for (const [br, m] of Object.entries(by)) for (const [k, l] of m) { const g = M.get(k) || { key: k, c: l.c, n: l.n, x: l.x, k: l.k, w: l.w, b: {}, q: 0 }; g.b[br] = l; g.q += l.q; M.set(k, g); }
+  for (const [br, m] of Object.entries(by)) for (const [k, l] of m) { const g = M.get(k) || { key: k, c: l.c, p: l.p, n: l.n, x: l.x, k: l.k, w: l.w, b: {}, q: 0 }; g.b[br] = l; g.q += l.q; M.set(k, g); }
   for (const g of M.values()) g.clash = clash(g.b);
   return { by: Object.fromEntries(Object.entries(by).map(([b, m]) => [b, [...m.values()]])), items: [...M.values()].sort((a, b) => b.q - a.q || (a.n < b.n ? -1 : 1)) };
 }
