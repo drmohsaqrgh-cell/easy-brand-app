@@ -1,5 +1,6 @@
 // «تقرير المشتريات»: turns the READ-ONLY ICP exports into the data the screen shows (shape described in public/purreport-calc.js).
 // Shared by the management PC (purreport_app.mjs keeps a copy of this file next to it) and the demo (make_demo_purreport.mjs). No files, no network here.
+import { itemName } from './item_name.mjs';
 const f = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 const r2 = v => Math.round(v * 100) / 100;
 export const CATS = ['أدوية', 'تجميل', 'مستلزمات', 'حليب', 'حفايض'];   // always shown, in this order; ICP's own name for the first one is «دواء»
@@ -113,7 +114,7 @@ export function buildDetail(T, base, from) {
   const company = n => { let i = co.indexOf(n); if (i < 0) i = co.push(n) - 1; return i; };
   const item = id => {
     if (ix.has(id)) return ix.get(id);
-    const r = IT.get(id) || {}, n = String(r.ItemNameEn || r.ItemName || 'صنف ' + id).trim(), all = n + ' ' + (r.ItemName || ''), known = t => BRANDS.find(x => x[0].test(t)), b = known(all), mf = MF.get(r.ManufactureCompanyId), s = main.get(id);
+    const r = IT.get(id) || {}, n = (itemName(r) || 'صنف ' + id), all = n + ' ' + (r.ItemName || ''), known = t => BRANDS.find(x => x[0].test(t)), b = known(all), mf = MF.get(r.ManufactureCompanyId), s = main.get(id);
     const m = b ? null : known(mf || (s ? s[0] : ''));                    // the same company under its ICP or supplier name
     const [c, br, src] = b ? [b[1], b[2], 0] : m ? [m[1], '', 1] : mf ? [mf, '', 1] : s ? [s[0].replace(/\s*\(.*$/, '') || s[0], '', 2] : ['غير محددة', '', 2];
     const a = agent.get(r.AgentId) || 'بدون تصنيف', k = base.cats.indexOf(a), i = it.push([r.ItemCode || '', n, k < 0 ? base.cats.indexOf('بدون تصنيف') : k, company(c), br, src, f(r.small_cost), 0]) - 1;

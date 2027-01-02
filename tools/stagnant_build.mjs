@@ -1,5 +1,6 @@
 // «حصر الرواكد والأوفر ستوك»: turns the READ-ONLY ICP exports into the data the screen shows (shape described in public/stagnant-calc.js).
 // Shared by the management PC (stagnant_app.mjs keeps a copy of this file next to it) and the demo (make_demo_stagnant.mjs). No files, no network here.
+import { itemName } from './item_name.mjs';
 const f = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const day = d => Math.round(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') / 864e5), DATE = /^\d{4}-\d{2}-\d{2}/;
@@ -144,7 +145,7 @@ export function buildStagnant(T, dataTime) {
     // [stock that morning with what was on the road, the part on the road]: a transfer never changes the company's stock, whatever dates its two movements carry
     const before = d => { let q = 0, w = 0; for (const [k, v] of mv) { if (k >= d) break; q += v; } for (const [o, n, s, e, x] of tp) { q += ((o < d) - (n < d)) * x; if (s < d && e >= d) w += x; } q = Math.max(0, q); return [r3(q / u), r3(Math.min(q, w) / u)]; };
     const pu = new Map(); for (const r of real) { const key = r.d + '|' + r.sup, [had, way] = hasMoves ? before(r.d) : [null, 0], o = pu.get(key) || [r.d, useSup(r.sup), 0, 0, had, 1, way]; o[2] += r.q; o[3] += r.c * r.q; if (r.net > 0.005) o[5] = 0; pu.set(key, o); }
-    items.push({ c: it.ItemCode || i, n: String(it.ItemNameEn || it.ItemName || i).trim(), k, v: f(it.VATRatio), bc: (BCX.get(i) || []).slice(0, 3).map(r => r.bc).join('|'),
+    items.push({ c: it.ItemCode || i, n: (itemName(it) || String(i)), k, v: f(it.VATRatio), bc: (BCX.get(i) || []).slice(0, 3).map(r => r.bc).join('|'),
       lp: real.length ? real[0].d : '', fp: real.length ? real[real.length - 1].d : '', u, fm: mv.length ? mv[0][0] : '', pu: [...pu.values()].map(o => [o[0], o[1], r3(o[2]), r2(o[3]), o[4], o[5], o[6]]), bt, p: ps, ...(tr.length ? { tr } : {}) });
   }
   items.sort((x, y) => (x.n < y.n ? -1 : 1));

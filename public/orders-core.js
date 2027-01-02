@@ -5,6 +5,7 @@ import { auth, db, fs } from "./common.js";
 import { documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import "./transfers.js";
 import { prepare } from "./orders-calc.js";
+import { cleanName } from "./item-name.js";
 
 const FS = "https://firestore.googleapis.com/v1/projects/easy-brand-pharmacy/databases/(default)/documents/dash/", KEY = "AIzaSyD96bvj4fblhHn5kb546xepydnPZ5-Kd8s";
 const b64 = s => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
@@ -13,8 +14,6 @@ export const fm = v => (Math.round(v * 10) / 10).toLocaleString("en-US");
 const p2 = n => String(n).padStart(2, "0");
 export const when = ms => { if (!ms) return "—"; const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 export const nrm = t => String(t ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
-// ICP's English name (ItemNameEn) carries the shelf code on some items, «(1-A2) ADAZIO 300 MG»: the order screens show the name without it (owner, 2027-01-02)
-export const cleanName = n => String(n ?? "").replace(/\s*_?\s*\(\s*\d+\s*-\s*[a-z]\s*\d+\s*\)\s*/gi, " ").trim() || String(n ?? "");
 export const dq = h => window.EB_DEMO ? h + (h.includes("?") ? "&" : "?") + "demo=1" : h;
 let tt; export const toast = m => { const el = document.getElementById("toast"); el.textContent = m; el.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => el.classList.remove("on"), 3800); };
 
